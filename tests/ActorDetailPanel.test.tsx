@@ -10,6 +10,8 @@ import { DEFAULT_UI_SETTINGS } from '../src/content/Style';
 import { Button } from '../src/components/UiComponents';
 import { SearchableOptionPicker } from '../src/components/SearchableOptionPicker';
 import { ACTOR_VOICES } from '@lord-raven/novel-visualizer';
+import { cloneStat } from '../src/content/Stat';
+import { StatValueInput } from '../src/components/StatValueInput';
 
 const fixture = () => {
     const actor = new Actor({
@@ -119,6 +121,116 @@ function mountPanel(props: React.ComponentProps<typeof ActorDetailPanel>, alpha 
         },
     };
 }
+
+test('Manage stat reset uses the configured actor value and current modifiers, and autosaves only the selected stat', async () => {
+    const { actor, stage, configuration, save } = fixture();
+    const health = cloneStat({ id: 'health', name: 'Health', type: 'number', default: 5, min: 0, max: 100 });
+    const other = cloneStat({ id: 'other', name: 'Other', type: 'number', default: 1 });
+    configuration.actorStats = [health, other];
+    configuration.globalStats = [cloneStat({ id: 'bonus', name: 'Bonus', type: 'number', default: 0 })];
+    save.globalStatValues.bonus = 1;
+    actor.statMap = { health: 90, other: 42 };
+    actor.statInitialMap = { health: { value: 99, modifiers: [] } };
+    const configuredActor = new Actor({
+        ...actor,
+        statInitialMap: { health: { value: 20, modifiers: [
+            { id: 'active', amount: 7, conditions: [[{ type: 'globalStat', statId: 'bonus', comparison: 'equals', value: 1 }]] },
+            { id: 'inactive', amount: 50, conditions: [[{ type: 'globalStat', statId: 'bonus', comparison: 'equals', value: 0 }]] },
+        ] } },
+    });
+    configuration.actors = [configuredActor];
+    const originalConfiguration = JSON.stringify(configuration);
+    const onUpdate = mock.fn();
+    const panel = mountPanel({ actor, stage: () => stage, isCreatorMode: false, onUpdate });
+    try {
+        panel.render();
+        const reset = panel.find(Button, props => props['aria-label'] === 'Reset Health to configured default');
+        assert.ok(reset);
+        reset.onClick?.();
+        panel.render();
+        assert.equal(panel.find(StatValueInput, props => props.stat.id === health.id)?.value, 27);
+        await new Promise(resolve => setTimeout(resolve, 350));
+        assert.equal(save.actors[actor.id].statMap.health, 27);
+        assert.equal(save.actors[actor.id].statMap.other, 42);
+        assert.equal(JSON.stringify(configuration), originalConfiguration);
+        assert.ok(onUpdate.mock.callCount() > 0);
+    } finally {
+        panel.restore();
+    }
+});
+
+test('Manage stat reset restores nonnumeric actor defaults and falls back to the stat default for unconfigured actors', () => {
+    const { actor, stage, configuration, save } = fixture();
+    configuration.actorStats = [
+        cloneStat({ id: 'text', name: 'Text', type: 'text', default: 'general' }),
+        cloneStat({ id: 'list', name: 'List', type: 'actorList', default: [] }),
+        cloneStat({ id: 'flag', name: 'Flag', type: 'boolean', default: true }),
+    ];
+    actor.statMap = { text: 'changed', list: ['changed'], flag: false };
+    configuration.actors = [new Actor({
+        ...actor,
+        statInitialMap: {
+            text: { value: 'configured', modifiers: [] },
+            list: { value: ['actor'], modifiers: [] },
+            flag: { value: true, modifiers: [] },
+        },
+    })];
+    const panel = mountPanel({ actor, stage: () => stage, isCreatorMode: false });
+    try {
+        panel.render();
+        for (const stat of configuration.actorStats) {
+            const reset = panel.find(Button, props => props['aria-label'] === `Reset ${stat.name} to configured default`);
+            assert.ok(reset);
+            reset.onClick?.();
+        }
+        panel.render();
+    } finally {
+        panel.restore();
+    }
+    assert.deepEqual(save.actors[actor.id].statMap, { text: 'configured', list: ['actor'], flag: true });
+    assert.deepEqual(configuration.actors[0].statInitialMap.list.value, ['actor']);
+
+    configuration.actors = [];
+    const fallbackPanel = mountPanel({ actor: save.actors[actor.id], stage: () => stage, isCreatorMode: false });
+    try {
+        fallbackPanel.render();
+        fallbackPanel.find(Button, props => props['aria-label'] === 'Reset Text to configured default')?.onClick?.();
+        fallbackPanel.render();
+    } finally {
+        fallbackPanel.restore();
+    }
+    assert.equal(save.actors[actor.id].statMap.text, 'general');
+});
+
+test('stat reset is hidden in Creator mode and reports resolution failures without changing the saved value', () => {
+    const { actor, stage, configuration, save } = fixture();
+    configuration.actorStats = [cloneStat({ id: 'health', name: 'Health', type: 'number', default: 5 })];
+    actor.statMap = { health: 90 };
+    const creatorPanel = mountPanel({ actor, stage: () => stage, isCreatorMode: true });
+    try {
+        creatorPanel.render();
+        assert.equal(creatorPanel.find(Button, props => props['aria-label'] === 'Reset Health to configured default'), undefined);
+    } finally {
+        creatorPanel.restore();
+    }
+    actor.statMap.health = 90;
+    save.actors[actor.id] = actor;
+    const resolve = mock.method(stage, 'getScheduleContext', () => { throw new Error('Resolution failed'); });
+    const errors = mock.method(console, 'error', () => {});
+    const managePanel = mountPanel({ actor, stage: () => stage, isCreatorMode: false });
+    try {
+        managePanel.render();
+        managePanel.find(Button, props => props['aria-label'] === 'Reset Health to configured default')?.onClick?.();
+        managePanel.render();
+        assert.equal(errors.mock.callCount(), 1);
+        assert.equal((stage.showPriorityMessage as ReturnType<typeof mock.fn>).mock.callCount(), 1);
+    } finally {
+        managePanel.restore();
+        resolve.mock.restore();
+        errors.mock.restore();
+    }
+    assert.equal(save.actors[actor.id].statMap.health, 90);
+});
 
 test('voice picker previews available sample URLs without selecting a voice and reports playback errors', async () => {
     const { actor, stage } = fixture();

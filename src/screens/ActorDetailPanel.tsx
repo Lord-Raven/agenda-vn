@@ -4,12 +4,12 @@ import { Dialog, DialogTitle, DialogContent, CircularProgress } from '@mui/mater
 import { Stage } from '../Stage';
 import { isListStatType, isNumericDisplayType, isReferenceDisplayType, isTextDisplayType, Stat, StatValue, normalizeStatValue, resolveAvailableStatOptions, resolveStatDefault } from '../content/Stat';
 import { v4 as generateUuid } from 'uuid';
-import { Actor, ActorSchedule, ActorStatInitial, ActorStatModifier, distillActor, generateBaseActorImage, generateEmotionImage, generateOutfitEmotionPrompt, Outfit, getLinkedActorLore, supplementActorLoreTriggers, updateActorLore, upsertActorLoreEntry } from '../content/Actor';
+import { Actor, ActorSchedule, ActorStatInitial, ActorStatModifier, distillActor, generateBaseActorImage, generateEmotionImage, generateOutfitEmotionPrompt, Outfit, getLinkedActorLore, resolveInitialActorStatValue, supplementActorLoreTriggers, updateActorLore, upsertActorLoreEntry } from '../content/Actor';
 import { ACTOR_VOICES, ACTOR_VOICE_GENDER_LABELS, ActorVoice, formatActorVoiceLabel, getActorVoice, getActorVoiceVolume, normalizeVoiceModulation, VoiceModulation } from '@lord-raven/novel-visualizer';
 import type { NovelVoiceModulation } from '@lord-raven/novel-visualizer';
 import { playVoiceAudio, VoiceAudioPlayback } from '@lord-raven/novel-visualizer';
 import { Emotion } from '../content/Emotion';
-import { Image as ImageIcon, ArrowBackIosNew, ArrowForwardIos, PlayArrow, ExpandMore, ExpandLess, Add, Female, Male, Transgender, RecordVoiceOver } from '@mui/icons-material';
+import { Image as ImageIcon, ArrowBackIosNew, ArrowForwardIos, PlayArrow, ExpandMore, ExpandLess, Add, Female, Male, Transgender, RecordVoiceOver, RestartAlt } from '@mui/icons-material';
 import { PickerOption, SearchableOptionPicker } from '../components/SearchableOptionPicker';
 import { buildHexColorSwatches, Button, Chip, ColorPickerInput, ConfirmDialog, GlassPanel, TextArea, TextInput, TextInputWithOptions, Title } from '../components/UiComponents';
 import { ActorScheduleEditor } from '../components/ActorScheduleEditor';
@@ -848,6 +848,22 @@ export const ActorDetailPanel: FC<ActorDetailPanelProps> = ({ actor, stage, isCr
             ...prev,
             [stat.id]: normalized,
         }));
+    };
+
+    const handleActorStatReset = (stat: Stat) => {
+        try {
+            const currentStage = stage();
+            const configuredActor = (currentStage.getConfiguration().actors || []).find(candidate => candidate.id === actor.id);
+            const initial = configuredActor?.statInitialMap?.[stat.id] || configuredActor?.statInitialMap?.[stat.name];
+            const value = resolveInitialActorStatValue(stat, initial, {
+                ...currentStage.getScheduleContext(currentStage.getSave()),
+                currentActor: currentStage.getSave().actors[actor.id] || actor,
+            });
+            handleActorStatValueChange(stat, value);
+        } catch (error) {
+            console.error(`Failed to reset ${stat.name} stat:`, error);
+            stage().showPriorityMessage(`Failed to reset ${stat.name}. Check console for details.`);
+        }
     };
 
     const handleActorStatInitialValueChange = (stat: Stat, value: StatValue) => {
@@ -2237,6 +2253,17 @@ ${indent}}`;
                                                                 </select>
                                                             )}
                                                             </>}
+                                                            {!isCreatorMode && (
+                                                                <Button
+                                                                    variant="secondary"
+                                                                    onClick={() => handleActorStatReset(stat)}
+                                                                    aria-label={`Reset ${stat.name} to configured default`}
+                                                                    title="Reset to the actor's configured starting value, including currently applicable modifiers. Uses the stat default if no actor starting value is configured."
+                                                                    style={{ minWidth: 34, padding: 6, flexShrink: 0 }}
+                                                                >
+                                                                    <RestartAlt fontSize="small" />
+                                                                </Button>
+                                                            )}
                                                         </div>
 
                                                         {isExpanded && (
