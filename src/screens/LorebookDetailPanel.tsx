@@ -88,6 +88,8 @@ export const LorebookDetailPanel: FC<LorebookDetailPanelProps> = ({
     const [editingTriggerIndex, setEditingTriggerIndex] = useState<number | 'new' | null>(null);
     const [editingTriggerValue, setEditingTriggerValue] = useState('');
 
+    const actorOptions = useMemo(() => (isCreatorMode ? stage().getConfiguration().actors || [] : Object.values(stage().getSave().actors || {}))
+        .filter((candidate) => candidate.active !== false), [stage, isCreatorMode]);
     const locationOptions = useMemo(() => (isCreatorMode ? stage().getConfiguration().locations || [] : Object.values(stage().getSave().atlas || {}))
         .filter((candidate) => candidate.active !== false), [stage, isCreatorMode]);
     const itemOptions = useMemo(() => (isCreatorMode ? stage().getConfiguration().items || [] : stage().getSave().inventory || [])
@@ -193,14 +195,18 @@ export const LorebookDetailPanel: FC<LorebookDetailPanelProps> = ({
                     <ConditionEditor
                         conditionCollections={lore.conditionCollections || []}
                         globalStats={stage().getConfiguration().globalStats || []}
-                        actors={Object.values(stage().getSave().actors || {})}
+                        actors={actorOptions}
                         items={itemOptions}
                         locations={locationOptions}
                         stage={stage}
+                        allowSkitState
                         variableContentType={lore.perContentType}
                         onChange={(conditionCollections) => onChange({ conditionCollections })}
                     />
                 </VariableContentContext.Provider>
+                <div style={{ color: 'var(--agenda-text-muted)', fontSize: '12px', lineHeight: 1.4 }}>
+                    Skit State conditions check the scene's active status, location, or participants. Participants exclude the player.
+                </div>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 120px), 1fr))', gap: '10px' }}>
                 <div style={{ display: 'grid', gap: '6px' }}>

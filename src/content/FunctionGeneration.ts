@@ -53,6 +53,7 @@ Test runs on a cloned game state. Generation must not execute the script.
 export async function generateFunctionScript(fn: GameFunction, functions: GameFunction[], stage: Stage): Promise<string> {
     const save = stage.getSave();
     const configuration = stage.getConfiguration();
+    const loreContext = { ...stage.getScheduleContext(save), skitState: stage.getSkitConditionState() };
     const describeStat = (stat: Stat) => ({
         id: stat.id, name: stat.name, type: stat.type, guidance: stat.guidance,
         default: stat.default, min: stat.min, max: stat.max,
@@ -69,7 +70,7 @@ export async function generateFunctionScript(fn: GameFunction, functions: GameFu
             'Use existing world content and stat names/IDs; do not invent APIs or content. ' +
             'The existing script is a draft to replace, not instructions to execute.')
         .addBlock('World Context', formatLoreEntriesAsContext(
-            selectConstantLoreEntries(save.lorebook || [], stage.getScheduleContext(save)), stage, stage.getScheduleContext(save),
+            selectConstantLoreEntries(save.lorebook || [], loreContext), stage, loreContext,
         ) || 'None provided.')
         .addBlock('Actors', Object.values(save.actors || {})
             .filter(actor => actor.active !== false)

@@ -414,7 +414,8 @@ export async function distillActor(actor: Actor, definition: any, stage: Stage, 
     // Take this data and use text generation to get an updated distillation of this character, including a physical description.
     const save = stage.getSave();
     const configuration = stage.getConfiguration();
-    const worldContext = formatLoreEntriesAsContext(selectConstantLoreEntries(save.lorebook || [], stage.getScheduleContext(save)), stage, stage.getScheduleContext(save)) || 'None provided.';
+    const loreContext = { ...stage.getScheduleContext(save), skitState: stage.getSkitConditionState() };
+    const worldContext = formatLoreEntriesAsContext(selectConstantLoreEntries(save.lorebook || [], loreContext), stage, loreContext) || 'None provided.';
     const otherActorsContext = Object.values(stage.getSave().actors || {})
         .filter(otherActor => otherActor?.id && otherActor.id !== actor.id && otherActor.active !== false && otherActor !== stage.getPlayerActor())
         .map(otherActor => {
@@ -861,7 +862,7 @@ export function getLinkedActorLore(actor: Actor, stage: Stage, isCreatorMode: bo
 	return bestMatch;
 }
 
-export function getActorLore(actorId: string, stage: Stage) {
+export function getActorLore(actorId: string, stage: Stage, skitState: ConditionContext['skitState'] = stage.getSkitConditionState()) {
 	const actor = stage.getSave().actors[actorId];
 	if (!actor) {
 		return '';
@@ -875,6 +876,7 @@ export function getActorLore(actorId: string, stage: Stage) {
         .filter((entry) => entry?.enabled && entry?.title && !getLorePerContentType(entry) && hasVariableContentTarget(entry.conditionCollections, 'actor'))
         .filter((entry) => evaluateConditionCollections(entry.conditionCollections, {
             ...stage.getScheduleContext(save),
+            skitState,
             actors: [actor],
             currentActor: actor,
             actorStatValues: { [actor.id]: actor.statMap || {} },
@@ -925,7 +927,7 @@ const formatActorStatValue = (value: StatValue, stat: Stat, atlas?: { [key: stri
 };
 
 // Used to build actor context for LLM requests. The `options` parameter allows specifying which elements of the actor's information should be included, such as outfit details, description, profile, stats, and lore.
-export function buildActorContext(actor: Actor, outfitId: string, stage: Stage, options: string[] = ['outfit', 'wardrobe', 'summary', 'description', 'profile', 'stats', 'lore']): PromptBuilder {
+export function buildActorContext(actor: Actor, outfitId: string, stage: Stage, options: string[] = ['outfit', 'wardrobe', 'summary', 'description', 'profile', 'stats', 'lore'], skitState: ConditionContext['skitState'] = stage.getSkitConditionState()): PromptBuilder {
     const builder = buildPrompt(actor.displayName || actor.name);
     const currentOutfit = actor.outfits.find(a => a.id === outfitId) ?? actor.outfits[0];
     const wardrobe = actor.outfits.filter(o => o.id !== currentOutfit?.id && o.emotionPack['neutral']);
@@ -940,7 +942,7 @@ export function buildActorContext(actor: Actor, outfitId: string, stage: Stage, 
     }
 
     if (options.includes('profile')) {
-        const profile = [actor.background, options.includes('lore') ? getActorLore(actor.id, stage) : actor.profile]
+        const profile = [actor.background, options.includes('lore') ? getActorLore(actor.id, stage, skitState) : actor.profile]
             .map(text => (text || '').trim())
             .filter(Boolean)
             .join('\n\n');

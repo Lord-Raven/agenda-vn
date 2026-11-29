@@ -142,7 +142,7 @@ export async function generateItemDetails(item: Item, stage: Stage, isCreatorMod
 
     const save = stage.getSave();
     const configuration = stage.getConfiguration();
-    const loreContext = { ...save, globalStats: configuration.globalStats, actorStats: configuration.actorStats, locationStats: configuration.locationStats, itemStats: configuration.itemStats };
+    const loreContext = { ...save, globalStats: configuration.globalStats, actorStats: configuration.actorStats, locationStats: configuration.locationStats, itemStats: configuration.itemStats, skitState: stage.getSkitConditionState() };
     const worldContext = formatLoreEntriesAsContext(selectConstantLoreEntries(
         (isCreatorMode ? configuration.lorebook : save.lorebook) || [],
         loreContext,

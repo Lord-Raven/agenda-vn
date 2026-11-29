@@ -101,6 +101,23 @@ test('function generation includes world, actors, date, typed signatures, stats,
     assert.equal(configuration.functions[0].script, fn.script);
 });
 
+test('function generation evaluates world lore against the active skit', async () => {
+    const { stage, fn } = fixture();
+    stage.getSave().lorebook = [createLoreEntry({
+        title: 'Skit lore', content: 'Ally is present.', constant: true,
+        conditionCollections: [[{ type: 'skitState', field: 'participants', comparison: 'contains', value: 'ally' }]],
+    })];
+    let active = true;
+    stage.getSkitConditionState = () => active ? { participants: ['ally'], locationId: '' } : undefined;
+    let prompt = '';
+    stage.generateText = async value => { prompt = value; return '<Script>return;</Script>'; };
+    await generateFunctionScript(fn, [fn], stage);
+    assert.match(prompt, /Ally is present\./);
+    active = false;
+    await generateFunctionScript(fn, [fn], stage);
+    assert.doesNotMatch(prompt, /Ally is present\./);
+});
+
 test('function generation documents evaluated actor locations and accepts scripts using them', async () => {
     const { stage, fn } = fixture();
     const body = "return getActor('Player')?.getLocation()?.id ?? '';";

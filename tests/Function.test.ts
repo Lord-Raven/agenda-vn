@@ -1842,6 +1842,39 @@ test('function substitution reaches world lore, actor lore, locations, and gener
     assert.equal(save.atlas.place.description, 'Location {{Value}}');
 });
 
+test('lore availability uses the generated skit state for constant, triggered, per-content and actor lore', () => {
+    const { stage, save } = fixture();
+    stage.getSkitConditionState = () => ({ participants: [], locationId: 'elsewhere' });
+    const present: ConditionCollection = [{ type: 'skitState', field: 'participants', comparison: 'contains', value: 'b' }];
+    const atPlace: ConditionCollection = [{ type: 'skitState', field: 'location', comparison: 'equals', value: 'place' }];
+    const outside: ConditionCollection = [{ type: 'skitState', field: 'active', comparison: 'equals', value: false }];
+    save.lorebook = [
+        createLoreEntry({ title: 'Constant marker', content: 'constant marker', constant: true, conditionCollections: [present] }),
+        createLoreEntry({ title: 'Trigger marker', content: 'trigger marker', triggers: ['hello'], conditionCollections: [atPlace] }),
+        createLoreEntry({ title: 'Per marker', content: 'per marker', constant: true, perContentType: 'actor', conditionCollections: [[...present, {
+            type: 'contentStat', contentType: 'actor', targetId: 'variable', statId: '', property: 'identity', comparison: 'equals', value: 'b',
+        }]] }),
+        createLoreEntry({ title: 'Actor marker', content: 'actor marker', conditionCollections: [[...present, {
+            type: 'contentStat', contentType: 'actor', targetId: 'variable', statId: '', property: 'identity', comparison: 'equals', value: 'b',
+        }]] }),
+        createLoreEntry({ title: 'Outside marker', content: 'outside marker', constant: true, conditionCollections: [outside] }),
+    ];
+    const skit = new Skit({
+        initialLocationId: 'elsewhere', initialActors: ['a'],
+        script: [new ScriptEntry({ message: 'hello', updatedActors: ['a', 'b'], updatedLocationId: 'place' })],
+    });
+    const prompt = (scene?: Skit) => buildPrompt().addBlock('Context', generateContext(scene, stage, 5)).format();
+    const during = prompt(skit);
+    for (const marker of ['constant marker', 'trigger marker', 'per marker', 'actor marker']) assert.ok(during.includes(marker), marker);
+    assert.ok(!during.includes('outside marker'));
+    const without = prompt();
+    for (const marker of ['constant marker', 'trigger marker', 'per marker', 'actor marker']) assert.ok(!without.includes(marker), marker);
+    assert.ok(without.includes('outside marker'));
+    skit.script.push(new ScriptEntry({ updatedActors: ['a'], updatedLocationId: 'elsewhere' }));
+    const after = prompt(skit);
+    for (const marker of ['constant marker', 'trigger marker', 'per marker', 'actor marker', 'outside marker']) assert.ok(!after.includes(marker), marker);
+});
+
 test('generated scene context formats the current date according to date mode', () => {
     const { stage, save, configuration } = fixture();
     save.currentDate = '2026-10-10';

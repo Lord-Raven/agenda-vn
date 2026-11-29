@@ -311,7 +311,13 @@ export function generateContext(skit: Skit|undefined, stage: Stage, historyLengt
     const currentActors = skit ? getCurrentActors(skit, skit.script.length - 1).map(actorId => save.actors?.[actorId]).filter(actor => actor !== undefined && actor !== stage.getPlayerActor()) as Actor[] : [];
     const lorebook = save.lorebook || [];
     const agendaConfig = stage.getConfiguration(save);
-    const conditionContext: ConditionContext = stage.getScheduleContext(save);
+    const conditionContext: ConditionContext = {
+        ...stage.getScheduleContext(save),
+        skitState: skit ? {
+            participants: getCurrentActors(skit, skit.script.length - 1).filter(actorId => actorId !== save.playerId),
+            locationId: getCurrentLocation(skit, skit.script.length - 1) || '',
+        } : undefined,
+    };
     const passedProbabilityLoreIds = new Set(
         lorebook.filter((lore) => isLoreProbabilityActive(lore)).map((lore) => lore.id),
     );
@@ -478,7 +484,7 @@ export function generateContext(skit: Skit|undefined, stage: Stage, historyLengt
             if (skit) {
                 currentActors.forEach(actor => {
                     builder.addBlock(actor.name, () => {
-                        const actorBuilder = buildActorContext(actor, determineOutfit(actor.id, skit, skit.script.length - 1), stage);
+                        const actorBuilder = buildActorContext(actor, determineOutfit(actor.id, skit, skit.script.length - 1), stage, undefined, conditionContext.skitState);
                         if (actor.displayName && actor.displayName !== actor.name) {
                             actorBuilder.addBlock('Display Name', actor.displayName);
                         }

@@ -7,6 +7,8 @@ import { createLoreEntry } from '../src/content/Lore';
 import { DEFAULT_UI_SETTINGS } from '../src/content/Style';
 import { LorebookManagementPanel } from '../src/screens/LorebookManagementPanel';
 import { LorebookDetailPanel } from '../src/screens/LorebookDetailPanel';
+import { ConditionEditor } from '../src/components/ConditionEditor';
+import { Actor } from '../src/content/Actor';
 
 const fixture = () => {
     const configuration: GameConfiguration = {
@@ -118,4 +120,29 @@ test('constant lore disables scan depth and trigger controls', () => {
     assert.match(html, /opacity:0.5;pointer-events:none/);
     assert.match(html, /MuiChip-root[^"]*Mui-disabled/);
     assert.match(html, />disabled trigger<\/span>/);
+});
+
+test('lore availability offers skit state and uses active actors from the selected source', () => {
+    const { stage, configuration, save } = fixture();
+    configuration.actors = [new Actor({ id: 'configured', name: 'Configured' }), new Actor({ id: 'inactive', name: 'Inactive', active: false })];
+    save.actors = { saved: new Actor({ id: 'saved', name: 'Saved' }) };
+    const lore = createLoreEntry({ conditionCollections: [[{ type: 'calendar', field: 'day', comparison: 'equals', value: 1 }]] });
+    for (const isCreatorMode of [false, true]) {
+        let changed = lore.conditionCollections;
+        const panel = <LorebookDetailPanel
+            lore={lore} stage={() => stage} isCreatorMode={isCreatorMode} categories={[]}
+            matchesExistingActor={false} matchesExistingLocation={false}
+            onChange={(patch) => { changed = patch.conditionCollections || changed; }}
+            onTitleChange={() => {}} onClone={() => {}} onDelete={() => {}}
+        />;
+        assert.match(renderToStaticMarkup(panel), /<option value="skitState">Skit State<\/option>/);
+        const renderer = create(panel);
+        const editor = renderer.root.findByType(ConditionEditor);
+        assert.deepEqual(editor.props.actors.map((actor: Actor) => actor.id), [isCreatorMode ? 'configured' : 'saved']);
+        const kind = renderer.root.findAllByType('select').find((select) => select.props.value === 'calendar');
+        assert.ok(kind);
+        act(() => kind.props.onChange({ target: { value: 'skitState' } }));
+        assert.deepEqual(changed, [[{ type: 'skitState', field: 'active', comparison: 'equals', value: true }]]);
+        renderer.unmount();
+    }
 });

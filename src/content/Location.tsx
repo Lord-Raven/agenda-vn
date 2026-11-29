@@ -421,7 +421,7 @@ export async function distillLocation(location: Location, definition: any, stage
 
 	const save = stage.getSave();
 	const configuration = stage.getConfiguration();
-	const loreContext = { ...save, globalStats: configuration.globalStats, actorStats: configuration.actorStats, locationStats: configuration.locationStats, itemStats: configuration.itemStats };
+	const loreContext = { ...save, globalStats: configuration.globalStats, actorStats: configuration.actorStats, locationStats: configuration.locationStats, itemStats: configuration.itemStats, skitState: stage.getSkitConditionState() };
 	const worldContext = formatLoreEntriesAsContext(selectConstantLoreEntries(save.lorebook || [], loreContext), stage, loreContext) || 'None provided.';
 
 	const locationDetails = [
