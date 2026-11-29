@@ -156,6 +156,29 @@ for (const isCreatorMode of [false, true]) {
         }
     }
 
+    test(`re-rendering with a fresh copy of an unchanged item does not autosave (creator: ${isCreatorMode})`, () => {
+        mock.timers.enable({ apis: ['setTimeout'] });
+        const { stage, configuration, save } = fixture();
+        const source = isCreatorMode ? configuration.items : save.inventory;
+        const onUpdate = mock.fn();
+        const props = { item: source[0], stage: () => stage, isCreatorMode, onUpdate };
+        const panel = mountPanel(props);
+        try {
+            panel.render();
+            panel.render();
+            // The management panel passes a new Item instance after every persist.
+            props.item = new Item(source[0]);
+            panel.render();
+            panel.render();
+            mock.timers.tick(1000);
+            assert.equal(onUpdate.mock.callCount(), 0);
+            assert.equal((stage.saveGame as unknown as ReturnType<typeof mock.fn>).mock.callCount(), 0);
+        } finally {
+            panel.restore();
+            mock.timers.reset();
+        }
+    });
+
     test(`canceling item deletion retains normal autosave on unmount (creator: ${isCreatorMode})`, () => {
         const { stage, configuration, save } = fixture();
         const source = isCreatorMode ? configuration.items : save.inventory;

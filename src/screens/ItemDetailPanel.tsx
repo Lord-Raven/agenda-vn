@@ -1,6 +1,6 @@
 import { FC, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Add, Delete, ExpandLess, ExpandMore, Image as ImageIcon, Inventory2 } from '@mui/icons-material';
+import { Add, Delete, ExpandLess, ExpandMore, Image as ImageIcon, Inventory2, RestartAlt } from '@mui/icons-material';
 import { Stage } from '../Stage';
 import {
     generateBaseItemImage,
@@ -153,7 +153,17 @@ export const ItemDetailPanel: FC<ItemDetailPanelProps> = ({ item, stage, isCreat
     }, [editedStatMap]);
 
     useEffect(() => {
-        setEditedStatMap(createInitialItemStatMap(item, itemStats));
+        // Persisting replaces the item object, so only update state on a real value change; otherwise autosave loops.
+        setEditedStatMap((prev) => {
+            const next = createInitialItemStatMap(item, itemStats);
+            const prevKeys = Object.keys(prev);
+            const nextKeys = Object.keys(next);
+            if (prevKeys.length !== nextKeys.length) {
+                return next;
+            }
+            const hasDiff = nextKeys.some((key) => JSON.stringify(prev[key]) !== JSON.stringify(next[key]));
+            return hasDiff ? next : prev;
+        });
     }, [item, itemStats]);
 
     useEffect(() => {
@@ -184,6 +194,19 @@ export const ItemDetailPanel: FC<ItemDetailPanelProps> = ({ item, stage, isCreat
             }
         };
     }, []);
+
+    const handleItemStatReset = (stat: Stat) => {
+        try {
+            const currentStage = stage();
+            const configuredItem = (currentStage.getConfiguration().items || []).find((candidate) => candidate.id === item.id);
+            const configuredValue = configuredItem?.statMap?.[stat.id];
+            const value = currentStage.readStatValue(configuredValue ?? stat.default, stat);
+            setEditedStatMap((current) => ({ ...current, [stat.id]: value }));
+        } catch (error) {
+            console.error(`Failed to reset ${stat.name} stat:`, error);
+            stage().showPriorityMessage(`Failed to reset ${stat.name}. Check console for details.`);
+        }
+    };
 
     const handleInputChange = <K extends keyof typeof editedItem,>(field: K, value: (typeof editedItem)[K]) => {
         setEditedItem(prev => ({ ...prev, [field]: value }));
@@ -477,7 +500,7 @@ export const ItemDetailPanel: FC<ItemDetailPanelProps> = ({ item, stage, isCreat
                                                     backgroundColor: 'color-mix(in srgb, var(--agenda-surface-base) 68%, transparent)',
                                                 }}
                                             >
-                                                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(140px, 1fr) minmax(180px, 260px)', gap: '12px', alignItems: 'center' }}>
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', alignItems: 'baseline', minHeight: '40px' }}>
                                                     <Button
                                                         variant="secondary"
                                                         onClick={() => setExpandedStatIds((current) => {
@@ -520,6 +543,17 @@ export const ItemDetailPanel: FC<ItemDetailPanelProps> = ({ item, stage, isCreat
                                                         locations={locationOptions}
                                                         stage={stage}
                                                     />
+                                                    {!isCreatorMode && (
+                                                        <Button
+                                                            variant="secondary"
+                                                            onClick={() => handleItemStatReset(stat)}
+                                                            aria-label={`Reset ${stat.name} to configured default`}
+                                                            title="Reset to the item's configured value. Uses the stat default if the item has no configured value."
+                                                            style={{ minWidth: 34, padding: 6, flexShrink: 0 }}
+                                                        >
+                                                            <RestartAlt fontSize="small" />
+                                                        </Button>
+                                                    )}
                                                 </div>
                                             </div>
                                         );
