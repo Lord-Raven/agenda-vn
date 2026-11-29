@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
+import { act, create } from 'react-test-renderer';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { GameConfiguration, SaveType, Stage } from '../src/Stage';
 import { cloneStat } from '../src/content/Stat';
@@ -9,6 +10,9 @@ import { StatsDetailPanel } from '../src/screens/StatsDetailPanel';
 import { RulesManagementPanel } from '../src/screens/RulesManagementPanel';
 import { ContentManagementScreen } from '../src/screens/ContentManagementScreen';
 import { TooltipProvider } from '../src/components/TooltipContext';
+import { Button } from '../src/components/UiComponents';
+import { StatValueInput } from '../src/components/StatValueInput';
+import { globalStatReference } from '../src/content/Function';
 
 const fixture = () => {
     const configuration: GameConfiguration = {
@@ -34,7 +38,9 @@ const fixture = () => {
     stage.areEventsEnabled = () => configuration.useEvents;
     stage.getManagedCalendarEvents = () => [];
     stage.isOwner = true;
-    return { stage, configuration };
+    stage.saveGame = mock.fn();
+    stage.showPriorityMessage = mock.fn();
+    return { stage, configuration, save };
 };
 
 test('creator stats start with four collapsed categories and a selection prompt', () => {
@@ -84,7 +90,7 @@ for (const category of ['global', 'actor', 'location', 'item'] as const) {
         assert.match(html, /<button[^>]*disabled=""[^>]*aria-label="Move stat up"/);
         assert.match(html, /aria-label="Move stat down"/);
         assert.match(html, new RegExp(`Remove ${category} Stat`));
-        assert.doesNotMatch(html, />Expand<|>Collapse</);
+        assert.doesNotMatch(html, />Expand<|>Collapse<|Reset .* to configured default/);
         if (category === 'global') {
             assert.match(html, /Default Value Rules/);
         }
@@ -133,6 +139,71 @@ test('manage-mode stats retain the global-value editor and do not expose creator
     assert.match(html, /Weather/);
     assert.match(html, /Rainy/);
     assert.doesNotMatch(html, /Select a stat|Health|Universal Schedule|Stat Update Events/);
+    assert.match(html, /aria-label="Reset Weather to configured default"/);
+});
+
+test('Manage resets only the selected saved stat and displays the configured default without changing configuration', () => {
+    const { stage, configuration, save } = fixture();
+    configuration.globalStats.push(cloneStat({ id: 'enabled', name: 'Enabled', type: 'boolean', default: false }));
+    save.globalStatValues.enabled = true;
+    const originalConfiguration = JSON.stringify(configuration);
+    let renderer: ReturnType<typeof create>;
+    act(() => {
+        renderer = create(
+            <TooltipProvider><StatManagementPanel stage={() => stage} isCreatorMode={false} /></TooltipProvider>,
+        );
+    });
+    try {
+        const reset = (name: string) => {
+            act(() => renderer.root.findAllByType(Button)
+                .find(button => button.props['aria-label'] === `Reset ${name} to configured default`)!.props.onClick());
+        };
+        reset('Weather');
+        assert.deepEqual(save.globalStatValues, { weather: 'Sunny', enabled: true });
+        assert.equal(renderer.root.findAllByType(StatValueInput).find(input => input.props.stat.id === 'weather')?.props.value, 'Sunny');
+        reset('Enabled');
+        assert.equal(save.globalStatValues.enabled, false);
+        assert.equal(JSON.stringify(configuration), originalConfiguration);
+        assert.equal(stage.saveGame.mock.callCount(), 2);
+    } finally {
+        act(() => renderer.unmount());
+    }
+});
+
+test('Manage reset evaluates default rules and references against the current save and reports resolution failures', () => {
+    const { stage, configuration, save } = fixture();
+    configuration.globalStats.push(cloneStat({ id: 'source', name: 'Source', type: 'text', default: 'Configured' }));
+    save.globalStatValues.source = 'Current';
+    const weather = configuration.globalStats[0];
+    weather.defaultValueRules = [{
+        id: 'current', value: globalStatReference('source'),
+        conditions: [[{ type: 'globalStat', statId: 'source', comparison: 'equals', value: 'Current' }]],
+    }];
+    let renderer: ReturnType<typeof create>;
+    act(() => {
+        renderer = create(
+            <TooltipProvider><StatManagementPanel stage={() => stage} isCreatorMode={false} /></TooltipProvider>,
+        );
+    });
+    const errorLog = mock.method(console, 'error', () => {});
+    try {
+        const reset = () => act(() => renderer.root.findAllByType(Button)
+            .find(button => button.props['aria-label'] === 'Reset Weather to configured default')!.props.onClick());
+        reset();
+        assert.equal(save.globalStatValues.weather, 'Current');
+        save.globalStatValues.source = 'Changed';
+        reset();
+        assert.equal(save.globalStatValues.weather, 'Sunny');
+        weather.defaultValueRules = [{ id: 'invalid', value: globalStatReference('missing'), conditions: [] }];
+        reset();
+        assert.equal(save.globalStatValues.weather, 'Sunny');
+        assert.equal(stage.saveGame.mock.callCount(), 2);
+        assert.equal(errorLog.mock.callCount(), 1);
+        assert.equal(stage.showPriorityMessage.mock.calls[0].arguments[0], 'Failed to reset Weather. Check console for details.');
+    } finally {
+        errorLog.mock.restore();
+        act(() => renderer.unmount());
+    }
 });
 
 test('Rules is a creator-only content tab, independent of calendar events, with a saved-tab fallback', () => {
