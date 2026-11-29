@@ -282,7 +282,7 @@ export const LocationDetailPanel: FC<LocationDetailPanelProps> = ({ location, st
         setEditedStatMap((prev) => {
             const next = createInitialLocationStatMap(location, locationStats);
             locationStats.forEach((stat) => {
-                if (isReferenceDisplayType(stat.type) || isReferenceListDisplayType(stat.type) || stat.type === 'boolean') {
+                if (isReferenceDisplayType(stat.type) || isReferenceListDisplayType(stat.type) || stat.type === 'textList' || stat.type === 'boolean') {
                     return;
                 }
                 const previousValue = Number(prev[stat.id]);
@@ -793,7 +793,7 @@ export const LocationDetailPanel: FC<LocationDetailPanelProps> = ({ location, st
                                         padding: '12px',
                                     }}>
                                         {locationStats.map((stat) => {
-                                            const hasValueSource = stat.type === 'number' || isTextDisplayType(stat.type) || isValueReference(editedStatMap[stat.id]) || valuePickerOptions(stage().getConfiguration(), stat.type).length > 0;
+                                            const hasValueSource = stat.type === 'number' || stat.type === 'textList' || isTextDisplayType(stat.type) || isValueReference(editedStatMap[stat.id]) || valuePickerOptions(stage().getConfiguration(), stat.type).length > 0;
                                             const value = Number(editedStatMap[stat.id]);
                                             const displayValue = Number.isFinite(value)
                                                 ? value

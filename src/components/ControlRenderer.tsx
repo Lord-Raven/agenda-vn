@@ -48,6 +48,7 @@ const resolveDisplayValue = (stat: Stat, value: unknown, atlas?: { [key: string]
     if (stat.type === 'boolean') {
         return normalized === true ? 'True' : 'False';
     }
+    if (Array.isArray(normalized)) return normalized.join(', ');
     return typeof normalized === 'string' ? normalized : `${Number(normalized)}`;
 };
 

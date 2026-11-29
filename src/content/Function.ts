@@ -3,8 +3,7 @@ import type { ContentType } from './Condition';
 import type { Stat, StatOption, StatType, StatValue } from './Stat';
 import { cloneStat } from './Stat';
 
-// 'textList' is function-only (no stat or parameter has it); it supplies multiple strings, e.g. pop-up headers.
-export type FunctionReturnType = StatType | 'textList' | 'void';
+export type FunctionReturnType = StatType | 'void';
 
 export const FUNCTION_RETURN_TYPES: FunctionReturnType[] = [
     'void', 'number', 'text', 'textList', 'boolean', 'option', 'optionList',
@@ -13,7 +12,7 @@ export const FUNCTION_RETURN_TYPES: FunctionReturnType[] = [
 
 // Narrows a return type to a StatType usable with stat machinery (resolveValue, value inputs, conditions).
 export const isStatReturnType = (type: FunctionReturnType | undefined): type is StatType =>
-    !!type && type !== 'void' && type !== 'textList';
+    !!type && type !== 'void';
 
 // A tagged string fits existing ID pickers and mixed ID lists without converting references into values.
 // Arguments ride along after a '?' as JSON keyed by parameter id: function:<id>?{"<paramId>":5}.
@@ -70,7 +69,7 @@ export type FunctionValueResolver = (value: unknown, type: StatType, variables?:
 // The scalar type of one element of a single-kind list type. The mixed 'contentList' has no single element
 // type and resolves to undefined; use isListValueType to detect every list-valued type.
 export const listElementType = (type: StatType): StatType | undefined => ({
-    actorList: 'actor', itemList: 'item', locationList: 'location', optionList: 'option',
+    actorList: 'actor', itemList: 'item', locationList: 'location', optionList: 'option', textList: 'text',
 } as Partial<Record<StatType, StatType>>)[type];
 
 // Any type whose value is a string[] of ids, including the mixed 'contentList'.

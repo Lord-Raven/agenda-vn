@@ -132,7 +132,7 @@ export const StyleManagementPanel: FC<StyleManagementPanelProps> = ({ stage }) =
                 ).trim();
                 const selectedValue = stat.default;
                 const selectedOption = stat.type === 'option' ? findStatOptionByValue(stat, selectedValue) : undefined;
-                const valueText = formatStatOptionValueText(stat, selectedValue) || (typeof selectedValue === 'number' ? String(selectedValue) : String(selectedValue || ''));
+                const valueText = formatStatOptionValueText(stat, selectedValue) || (Array.isArray(selectedValue) ? selectedValue.join(', ') : typeof selectedValue === 'number' ? String(selectedValue) : String(selectedValue || ''));
                 if (!valueText) {
                     return '';
                 }

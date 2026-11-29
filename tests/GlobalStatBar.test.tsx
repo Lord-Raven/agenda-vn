@@ -4,11 +4,13 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ThemeProvider } from '@mui/material/styles';
 import { GameConfiguration, Stage } from '../src/Stage';
 import { GlobalStatBar } from '../src/components/GlobalStatBar';
 import { ControlDock } from '../src/components/ControlDock';
+import { ControlRenderer } from '../src/components/ControlRenderer';
 import { Control } from '../src/content/Control';
 import { cloneStat } from '../src/content/Stat';
 import { DEFAULT_UI_SETTINGS } from '../src/content/Style';
@@ -17,6 +19,7 @@ import { Actor } from '../src/content/Actor';
 import { Item } from '../src/content/Item';
 import { Location } from '../src/content/Location';
 import { theme } from '../src/screens/Theme';
+import { globalStatReference } from '../src/content/Function';
 
 const createStage = () => {
     const configuration: GameConfiguration = {
@@ -48,6 +51,18 @@ const renderBar = (isVerticalLayout: boolean, withButtons = true, buttonHeight =
         buttons={withButtons ? <button data-actions style={{ width: 120, height: buttonHeight }}>Actions</button> : undefined}
     />);
 };
+
+test('string list stat displays resolve sources and join entries with commas', () => {
+    const stage = createStage();
+    const configuration = stage.getConfiguration();
+    configuration.globalStats = [
+        cloneStat({ id: 'word', name: 'Word', type: 'text', default: 'second', guidance: '', llmSees: { value: true, conditions: [] }, llmMaintained: { value: true, conditions: [] } }),
+        cloneStat({ id: 'list', name: 'List', type: 'textList', default: ['first', globalStatReference('word')], guidance: '', llmSees: { value: true, conditions: [] }, llmMaintained: { value: true, conditions: [] } }),
+    ];
+    configuration.controls = [new Control({ placement: 'top', type: 'statDisplay', statId: 'list' })];
+    const html = renderToStaticMarkup(<ControlRenderer control={configuration.controls[0]} stage={() => stage} onActivate={() => {}} />);
+    assert.match(html, /first, second/);
+});
 
 for (const isVerticalLayout of [false, true]) {
     test(`stat bar floats actions and preserves weighted control widths (compact: ${isVerticalLayout})`, () => {

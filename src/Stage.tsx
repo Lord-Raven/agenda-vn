@@ -736,6 +736,10 @@ export class Stage extends StageBase<InitStateType, ChatStateType, MessageStateT
     // Resolves a source to a list of strings: a textList function yields its entries; anything else resolves
     // as a single text value (text functions/global stats, or literal text with {{Function}} tags).
     resolveTextList(value: unknown, save: SaveType = this.getSave(), variables?: FunctionVariableBindings): string[] {
+        if (isGlobalStatReference(value)) {
+            const stat = this.getConfiguration(save).globalStats.find(candidate => candidate.id === globalStatReferenceId(value));
+            if (stat?.type === 'textList') return this.resolveValue(value, 'textList', save, [], variables) as string[];
+        }
         if (isFunctionReference(value)) {
             const fn = this.getConfiguration(save).functions.find(candidate => candidate.id === functionReferenceId(value));
             if (fn?.returnType === 'textList') {
@@ -3439,7 +3443,7 @@ export class Stage extends StageBase<InitStateType, ChatStateType, MessageStateT
             const selectedOption = stat.type === 'option' ? findStatOptionByValue(stat, value) : undefined;
             const valueText = formatStatOptionValueText(stat, value) || (isReferenceStatType(stat.type)
                 ? formatReferenceStatText(stat, value, { actors: save.actors, items: save.inventory, locations: save.atlas })
-                : (typeof value === 'string' ? value : (typeof value === 'number' ? String(value) : value)));
+                : (Array.isArray(value) ? value.join(', ') : typeof value === 'string' ? value : (typeof value === 'number' ? String(value) : value)));
 
             if (stat.type === 'option') {
                 const optionDescription = resolveStatText(selectedOption?.option.description, this).trim();

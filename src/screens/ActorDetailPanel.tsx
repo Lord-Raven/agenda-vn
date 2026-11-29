@@ -2119,7 +2119,7 @@ ${indent}}`;
                                             {actorStats.map((stat) => {
                                                 const statInitial = cloneActorStatInitial(editedStatInitialMap[stat.id], stat);
                                                 const editorValue = isCreatorMode ? statInitial.value : editedStatMap[stat.id];
-                                                const hasValueSource = stat.type === 'number' || isTextDisplayType(stat.type) || isValueReference(editorValue) || valuePickerOptions(stage().getConfiguration(), stat.type).length > 0;
+                                                const hasValueSource = stat.type === 'number' || stat.type === 'textList' || isTextDisplayType(stat.type) || isValueReference(editorValue) || valuePickerOptions(stage().getConfiguration(), stat.type).length > 0;
                                                 const value = Number(editorValue);
                                                 const displayValue = Number.isFinite(value)
                                                     ? value

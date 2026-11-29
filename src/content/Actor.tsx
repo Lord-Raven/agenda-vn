@@ -921,7 +921,7 @@ const formatActorStatValue = (value: StatValue, stat: Stat, atlas?: { [key: stri
         const range = min !== undefined || max !== undefined ? ` (of ${min ?? '-inf'} to ${max ?? '+inf'})` : '';
         return `${value}${range}`;
     }
-    return String(value ?? '');
+    return Array.isArray(value) ? value.join(', ') : String(value ?? '');
 };
 
 // Used to build actor context for LLM requests. The `options` parameter allows specifying which elements of the actor's information should be included, such as outfit details, description, profile, stats, and lore.

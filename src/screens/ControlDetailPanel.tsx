@@ -763,7 +763,7 @@ export const ControlDetailPanel: FC<ControlDetailPanelProps> = ({ control, stage
                                     <HelpTip title="Display value source">
                                         {isDragDrop ? 'An Actor, Item, Location, or content list stat or function. ' : 'A stat of the chosen content type, or any function. '}
                                         {draft.contentType ? 'Matching Variable parameters can bind to the entry this display is attached to. ' : ''}
-                                        Functions returning Void or String List cannot be displayed.
+                                        Functions returning Void cannot be displayed.
                                     </HelpTip>
                                 </div>
                                 <VariableContentContext.Provider value={draft.contentType}>

@@ -27,7 +27,7 @@ const formatStatValue = (stat: Stat, value: StatValue, control: Control): string
     if (stat.type === 'boolean') {
         return value ? 'Yes' : 'No';
     }
-    return `${value ?? ''}`;
+    return Array.isArray(value) ? value.join(', ') : `${value ?? ''}`;
 };
 
 const renderStatOutcomeValue = (stat: Stat, control: Control, currentValue: StatValue, nextValue: StatValue): ReactNode => {

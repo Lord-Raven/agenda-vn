@@ -74,6 +74,40 @@ const gameFunction = (script: string): GameFunction => ({
     id: 'test-function', name: 'Test function', description: '', script, returnType: 'void',
 });
 
+test('string list stats preserve, resolve, display, and compare literal and dynamic entries', () => {
+    const { stage, save, configuration } = fixture();
+    const word = stat('Word', 'text', { default: 'hello' });
+    const words = stat('Words', 'textList', { default: ['one', 'two'] });
+    const combined = stat('Combined', 'textList', { default: [
+        'start', globalStatReference('Word'), globalStatReference('Words'), functionReference('phrase'), functionReference('phrases'),
+    ] });
+    configuration.globalStats.push(word, words, combined);
+    configuration.functions.push(
+        { id: 'phrase', name: 'Phrase', description: '', returnType: 'text', script: 'return "three";' },
+        { id: 'phrases', name: 'Phrases', description: '', returnType: 'textList', script: 'return ["four", "five"];' },
+    );
+    const expected = ['start', 'hello', 'one', 'two', 'three', 'four', 'five'];
+    assert.deepEqual(cloneStat(combined).default, combined.default);
+    assert.deepEqual(normalizeStatShape(combined).default, combined.default);
+    assert.deepEqual(normalizeStatValue('alpha, beta , gamma', words), ['alpha', 'beta', 'gamma']);
+    assert.deepEqual(stage.readStatValue(undefined, combined), expected);
+    assert.deepEqual(stage.resolveTextList(globalStatReference('Words')), ['one', 'two']);
+    assert.equal(processLoreText('{{Combined}}', stage), expected.join(', '));
+    assert.equal(evaluateCondition({ type: 'globalStat', statId: 'Combined', comparison: 'contains', value: 'three' }, stage.getScheduleContext(save)), true);
+    assert.equal(evaluateCondition({ type: 'globalStat', statId: 'Combined', comparison: 'minimumLength', value: 7 }, stage.getScheduleContext(save)), true);
+    assert.ok(valuePickerOptions(configuration, 'text').some(option => option.key === globalStatReference('Word')));
+    assert.ok(valuePickerOptions(configuration, 'textList').some(option => option.key === globalStatReference('Words')));
+    assert.ok(valuePickerOptions(configuration, 'textList').some(option => option.key === functionReference('phrases')));
+    const boundWords = stat('BoundWords', 'textList', { default: ['bound'] });
+    configuration.actorStats.push(boundWords);
+    assert.deepEqual(stage.resolveValue([boundStatReference('actor', 'BoundWords')], 'textList', save, [], { actor: 'a' }), ['bound']);
+    configuration.functions.push({ id: 'parameterized', name: 'Parameterized', description: '', returnType: 'textList',
+        parameters: [stat('Input', 'text', { default: '' })], script: 'return [arg("Input")];' });
+    assert.deepEqual(stage.resolveValue([functionReference('parameterized', { Input: globalStatReference('Word') })], 'textList'), ['hello']);
+    save.globalStatValues!.Words = [globalStatReference('Words')];
+    assert.throws(() => stage.resolveValue(globalStatReference('Words'), 'textList'), /cyclic/);
+});
+
 test('entity availability checks work through lookups, enumeration, parameters, and resolved lists', () => {
     const { stage, save, configuration } = fixture();
     configuration.useEvents = false;

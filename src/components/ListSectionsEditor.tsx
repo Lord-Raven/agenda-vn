@@ -20,13 +20,11 @@ const CONTENT_LABELS: Record<ContentType, string> = { actor: 'Actor', item: 'Ite
 const labelStyle: CSSProperties = { display: 'block', color: 'var(--agenda-highlight)', fontSize: '14px', fontWeight: 'bold', marginBottom: '8px' };
 const helpStyle: CSSProperties = { color: 'var(--agenda-text-muted)', fontSize: 12 };
 
-// Header sources: text values (one header) or String List functions (one header per string).
+// Header sources: string values (one header) or String Lists (one header per string).
 export const listHeaderSourceOptions = (stage: Stage): PickerOption[] => {
     const configuration = stage.getConfiguration();
     return [
-        ...(configuration.functions || []).filter(fn => fn.returnType === 'textList').map(fn => ({
-            key: functionReference(fn.id), label: functionSignature(fn), category: 'String List Functions', description: fn.description,
-        })),
+        ...valuePickerOptions(configuration, 'textList'),
         ...valuePickerOptions(configuration, 'text'),
     ];
 };
@@ -107,7 +105,7 @@ export const ListSectionsEditor: FC<ListSectionsEditorProps> = ({ sections, onCh
                             <SearchableOptionPicker stage={stage} allowClear emptyLabel="Use header text" title="Choose header source"
                                 value={section.headerSource || undefined} options={headerOptions}
                                 onChange={value => update(section.id, { headerSource: typeof value === 'string' ? value : '' })} />
-                            <span style={helpStyle}>A String List function creates one header per string; a text value creates a single header.</span>
+                            <span style={helpStyle}>A String List source creates one header per string; a string value creates a single header.</span>
                         </div>
                         <div>
                             <label style={labelStyle}>Contents</label>

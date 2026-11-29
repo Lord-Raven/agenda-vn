@@ -1,4 +1,6 @@
 import { CSSProperties, FC, useContext, useEffect, useRef, useState } from 'react';
+import { Chip } from '@mui/material';
+import { Add } from '@mui/icons-material';
 import { findStatOptionByValue, isNumericDisplayType, isOptionListStatType, isReferenceListDisplayType, normalizeStatValue, OptionListSourceContext, resolveAvailableStatOptions, resolveReferenceKind, resolveStatOptionPool, sharesOptionPool, statListMaxLength, OPPOSITE_BOOLEAN_VALUE, Stat, StatUpdate, StatValue, getStatOptionValue } from '../content/Stat';
 import { Stage } from '../Stage';
 import { ActorLike, ReferenceMultiSelect, ReferenceSelect, TextInput } from './UiComponents';
@@ -132,6 +134,10 @@ export const StatValueInput: FC<StatValueInputProps> = ({ stat, value, onChange,
         return <HeaderTextInput value={value} onChange={onChange} stage={stage} />;
     }
 
+    if (stat.type === 'textList') {
+        return <StringListInput stat={stat} value={value} onChange={onChange} stage={stage} />;
+    }
+
     const referenceKind = resolveReferenceKind(stat.type);
     if (isReferenceListDisplayType(stat.type)) {
         return (
@@ -162,6 +168,47 @@ export const StatValueInput: FC<StatValueInputProps> = ({ stat, value, onChange,
     }
 
     return <FormulaValueInput numeric value={value} onChange={onChange} allowExpression={allowExpression} stage={stage} />;
+};
+
+const StringListInput: FC<Pick<StatValueInputProps, 'stat' | 'value' | 'onChange' | 'stage'>> = ({ stat, value, onChange, stage }) => {
+    const values = Array.isArray(value) ? value : isValueReference(value) ? [value] : [];
+    const [editing, setEditing] = useState<number | 'new' | null>(null);
+    const [draft, setDraft] = useState('');
+    const variableContentType = useContext(VariableContentContext);
+    const movedContent = useContext(MovedContentContext);
+    const max = stat ? statListMaxLength(stat) : undefined;
+    const configuration = (typeof stage === 'function' ? stage() : stage)?.getConfiguration();
+    const pickerContext = { variableContentType, movedContent };
+    const sourceOptions = [...valuePickerOptions(configuration, 'text', undefined, pickerContext), ...valuePickerOptions(configuration, 'textList', undefined, pickerContext)];
+    const sourceLabel = (entry: string) => sourceOptions.find(option => option.key === entry)?.label
+        || sourceOptions.find(option => entry.startsWith(`${option.key}?`))?.label || entry;
+    const commit = () => {
+        if (editing === null) return;
+        const entries = draft.split(',').map(entry => entry.trim()).filter(Boolean);
+        const next = [...values];
+        if (editing === 'new') next.push(...entries);
+        else next.splice(editing, 1, ...entries);
+        onChange(Array.from(new Set(next)).slice(0, max));
+        setEditing(null);
+        setDraft('');
+    };
+    const editor = <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+        {values.map((entry, index) => editing === index
+            ? <TextInput key={`${entry}-${index}`} autoFocus aria-label="Edit string" value={draft} onChange={event => setDraft(event.target.value)} onBlur={commit}
+                onKeyDown={event => { if (event.key === 'Enter') commit(); if (event.key === 'Escape') { setEditing(null); setDraft(''); } }} />
+            : <Chip key={`${entry}-${index}`} size="small" label={sourceLabel(entry)}
+                onClick={isValueReference(entry) ? undefined : () => { setEditing(index); setDraft(entry); }}
+                onDelete={() => onChange(values.filter((_, entryIndex) => entryIndex !== index))} />)}
+        {editing === 'new'
+            ? <TextInput autoFocus aria-label="New string" value={draft} onChange={event => setDraft(event.target.value)} onBlur={commit}
+                onKeyDown={event => { if (event.key === 'Enter') commit(); if (event.key === 'Escape') { setEditing(null); setDraft(''); } }} />
+            : <Chip icon={<Add />} label="Add string" variant="outlined" size="small" disabled={max !== undefined && values.length >= max}
+                onClick={() => { setEditing('new'); setDraft(''); }} />}
+    </div>;
+    return <SearchableOptionPicker multiple values={values} maxSelections={max} onChange={next => onChange(Array.isArray(next) ? next : [])}
+        options={[]}
+        functionType="text" stage={stage} title="Edit string list" buttonAriaLabel="Edit string list" emptyLabel="No strings"
+        hideCurrentElements valueEditor={editor} renderButton={() => <span style={{ overflowWrap: 'anywhere' }}>{values.map(sourceLabel).join(', ') || 'No strings'}</span>} />;
 };
 
 // Text input that, inside a list pop-up, can instead bind to the current page's header.

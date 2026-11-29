@@ -70,7 +70,7 @@ const normalizeStatShapeForType = (stat: Stat): Stat => {
         };
     }
 
-    if (isReferenceListDisplayType(stat.type)) {
+    if (stat.type === 'textList' || isReferenceListDisplayType(stat.type)) {
         return {
             ...stat,
             default: normalizeReferenceListValue(stat.default),
@@ -120,7 +120,8 @@ export const renderStatTypeOptions = () => (
         <option value="number">Number</option>
         <option value="option">Option</option>
         <option value="optionList">Option List</option>
-        <option value="text">Text</option>
+        <option value="text">String</option>
+        <option value="textList">String List</option>
     </>
 );
 
@@ -480,7 +481,7 @@ export const StatEntryEditor: FC<StatEntryEditorProps> = ({
                             </div>
                         )}
 
-                        {normalizedStat.type === 'text' && !hasDefaultValueRules && (
+                        {(normalizedStat.type === 'text' || normalizedStat.type === 'textList') && !hasDefaultValueRules && (
                             <div style={{ ...inlineFieldTopStyle, marginBottom: 10 }}>
                                 <label style={fieldLabelStyle}>Default Value</label>
                                 {renderValueInput(normalizedStat.default, defaultValue => onPatch({ default: defaultValue }))}

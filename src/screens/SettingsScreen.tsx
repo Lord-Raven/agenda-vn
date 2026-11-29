@@ -518,7 +518,7 @@ export const SettingsScreen: FC<SettingsScreenProps> = ({ stage, onCancel, onCon
                                         const controlLabel = processLoreText(resolveText(control.label.trim() || statName), settingsStage, undefined, undefined, undefined, { icons: 'token' });
                                         const controlDescription = processLoreText(resolveText(control.description), settingsStage, undefined, undefined, undefined, { icons: 'token' }).trim();
                                         const selectedValue = normalizeGlobalStatValue(globalStatValues[stat.id], stat);
-                                        const hasValueSource = isValueReference(selectedValue) || valuePickerOptions(configuration, stat.type).length > 0;
+                                        const hasValueSource = stat.type === 'textList' || isValueReference(selectedValue) || valuePickerOptions(configuration, stat.type).length > 0;
                                         const optionEntries = resolveAvailableStatOptions(stat, selectedValue, { sourceStats: globalStats, globalStatValues });
                                         const selectedOptionDescription = stat.type === 'option'
                                             ? resolveText(findStatOptionByValue(stat, selectedValue)?.option.description).trim()

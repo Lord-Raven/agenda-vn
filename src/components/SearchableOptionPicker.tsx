@@ -52,6 +52,7 @@ export interface SearchableOptionPickerProps {
     bindVariableParameters?: boolean;
     valueEditor?: ReactNode;
     closeOnSelect?: boolean;
+    hideCurrentElements?: boolean;
 }
 
 export const SearchableOptionPicker: FC<SearchableOptionPickerProps> = ({
@@ -77,6 +78,7 @@ export const SearchableOptionPicker: FC<SearchableOptionPickerProps> = ({
     bindVariableParameters = false,
     valueEditor,
     closeOnSelect = true,
+    hideCurrentElements = false,
 }) => {
     const variableContentType = useContext(VariableContentContext);
     const headerVariableAvailable = useContext(HeaderVariableContext);
@@ -89,7 +91,7 @@ export const SearchableOptionPicker: FC<SearchableOptionPickerProps> = ({
         // Mixed contentList pickers accept sources of every content kind; other pickers accept their own
         // scalar type plus (when multiple) the matching list type.
         const scalarTypes: StatType[] = functionType === 'contentList' ? ['actor', 'item', 'location'] : [functionType];
-        const listType = functionType === 'actor' ? 'actorList' : functionType === 'item' ? 'itemList' : functionType === 'location' ? 'locationList' : functionType === 'option' ? 'optionList' : undefined;
+        const listType = functionType === 'actor' ? 'actorList' : functionType === 'item' ? 'itemList' : functionType === 'location' ? 'locationList' : functionType === 'option' ? 'optionList' : functionType === 'text' ? 'textList' : undefined;
         const listTypes: StatType[] = !multiple ? []
             : functionType === 'contentList' ? ['actorList', 'itemList', 'locationList', 'contentList']
                 : listType ? [listType] : [];
@@ -466,7 +468,7 @@ export const SearchableOptionPicker: FC<SearchableOptionPickerProps> = ({
     const pickerContent = (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {valueEditor}
-            {multiple && (
+            {multiple && !hideCurrentElements && (
                 <div role="group" aria-label="Current elements" style={{ display: 'grid', gap: 6 }}>
                     <div style={{ color: 'var(--agenda-text-muted)', fontSize: 12 }}>
                         Current elements ({selectedOptions.length}{maxSelections === undefined ? '' : ` / ${maxSelections}`})

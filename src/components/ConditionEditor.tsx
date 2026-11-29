@@ -67,7 +67,7 @@ const TEXT_COMPARISONS: Array<{ value: ConditionComparison; label: string }> = [
     ...MEMBERSHIP_COMPARISONS,
 ];
 
-const isListStat = (stat?: Stat): boolean => !!stat && (isReferenceListDisplayType(stat.type) || isOptionListStatType(stat.type));
+const isListStat = (stat?: Stat): boolean => !!stat && isListValueType(stat.type);
 
 const comparisonsForStat = (stat?: Stat): Array<{ value: ConditionComparison; label: string }> => {
     if (isListStat(stat)) {

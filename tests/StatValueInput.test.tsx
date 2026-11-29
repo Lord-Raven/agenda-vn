@@ -9,10 +9,48 @@ import { cloneStat, StatValue } from '../src/content/Stat';
 import { boundStatReference, functionReference, globalStatReference, valuePickerOptions } from '../src/content/Function';
 import { MovedContentContext, VariableContentContext } from '../src/components/VariableContentContext';
 import { Stage } from '../src/Stage';
+import { Chip } from '@mui/material';
 
 const score = cloneStat({
     id: 'score', name: 'Score', type: 'number', default: 0, guidance: '',
     llmSees: { value: false, conditions: [] }, llmMaintained: { value: false, conditions: [] },
+});
+
+test('string list picker edits literal chips and offers string and string list sources', () => {
+    const list = cloneStat({ ...score, id: 'list', name: 'List', type: 'textList', default: ['first'] });
+    const word = cloneStat({ ...score, id: 'word', name: 'Word', type: 'text', default: 'hello' });
+    const stage: Stage = Object.create(Stage.prototype);
+    stage.getConfiguration = () => ({ globalStats: [word, list], functions: [
+        { id: 'words', name: 'Words', description: '', returnType: 'textList', script: 'return ["hi"];' },
+    ] } as ReturnType<Stage['getConfiguration']>);
+    stage.getSave = () => ({ globalStatValues: {} } as ReturnType<Stage['getSave']>);
+    let value: StatValue = ['first'];
+    let renderer: ReturnType<typeof create>;
+    const render = () => <StatValueInput stat={list} value={value} onChange={next => { value = next; }} stage={stage} />;
+    act(() => { renderer = create(render()); });
+    try {
+        const picker = () => renderer.root.findByType(SearchableOptionPicker);
+        assert.equal(picker().props.functionType, 'text');
+        assert.equal(picker().props.multiple, true);
+        assert.equal(picker().props.renderButton(value).props.children, 'first');
+        const editor = () => picker().props.valueEditor;
+        let chipRenderer: ReturnType<typeof create>;
+        act(() => { chipRenderer = create(editor()); });
+        act(() => chipRenderer.root.findAllByType(Chip).find(chip => chip.props.label === 'Add string')!.props.onClick());
+        act(() => { renderer.update(render()); });
+        act(() => { chipRenderer.update(editor()); });
+        const input = chipRenderer.root.findByProps({ 'aria-label': 'New string' });
+        act(() => input.props.onChange({ target: { value: 'second, third' } }));
+        act(() => { renderer.update(render()); });
+        act(() => { chipRenderer.update(editor()); });
+        act(() => chipRenderer.root.findByProps({ 'aria-label': 'New string' }).props.onBlur());
+        assert.deepEqual(value, ['first', 'second', 'third']);
+        act(() => picker().props.onChange(['first', globalStatReference('word'), functionReference('words')]));
+        assert.deepEqual(value, ['first', globalStatReference('word'), functionReference('words')]);
+        act(() => chipRenderer.unmount());
+    } finally {
+        act(() => renderer.unmount());
+    }
 });
 
 test('numeric formula picker combines value editing and source insertion without closing', () => {

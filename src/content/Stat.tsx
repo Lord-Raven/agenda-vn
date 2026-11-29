@@ -41,7 +41,7 @@ export const resolveConditionalFlag = (flag: ConditionalFlag | undefined, contex
 // Stat.optionSourceStatId.
 // 'contentList' is a mixed reference list whose ids may point at actors, items, and locations together.
 // 'icon' is a text value naming a recognized icon (see StatRating's icon pool), or empty for none.
-export type StatType = 'number' | 'option' | 'optionList' | 'text' | 'icon' | 'boolean' | 'actor' | 'actorList' | 'item' | 'itemList' | 'location' | 'locationList' | 'contentList';
+export type StatType = 'number' | 'option' | 'optionList' | 'text' | 'textList' | 'icon' | 'boolean' | 'actor' | 'actorList' | 'item' | 'itemList' | 'location' | 'locationList' | 'contentList';
 export type StatValue = number | string | boolean | string[];
 
 export const isNumericDisplayType = (type: StatType): boolean => type === 'number';
@@ -74,7 +74,7 @@ export const isReferenceListDisplayType = (type: StatType): boolean => type === 
 export const isReferenceStatType = (type: StatType): boolean => isReferenceDisplayType(type) || isReferenceListDisplayType(type);
 
 // Any stat whose value is a string[] (reference lists and optionLists).
-export const isListStatType = (type: StatType): boolean => isReferenceListDisplayType(type) || isOptionListStatType(type);
+export const isListStatType = (type: StatType): boolean => type === 'textList' || isReferenceListDisplayType(type) || isOptionListStatType(type);
 
 export const statListMaxLength = (stat: Stat): number | undefined => (
     isListStatType(stat.type) && typeof stat.max === 'number' && Number.isFinite(stat.max)
@@ -147,7 +147,7 @@ export const mapReferenceStatValue = (
 ): string => {
     const kind = resolveReferenceKind(stat.type);
     if (!kind && !isContentListDisplayType(stat.type)) {
-        return typeof value === 'string' ? value : '';
+        return Array.isArray(value) ? value.join(', ') : typeof value === 'string' ? value : '';
     }
     if (isReferenceListDisplayType(stat.type)) {
         return normalizeReferenceListValue(value).map((id) => resolveName(kind, id)).filter(Boolean).join(', ');
@@ -424,7 +424,7 @@ export const cloneStat = (stat: Stat): Stat => ({
     llmSees: cloneConditionalFlag(stat.llmSees, true),
     llmMaintained: cloneConditionalFlag(stat.llmMaintained, true),
     guidance: stat.guidance,
-    default: isValueReference(stat.default) ? stat.default : isReferenceListDisplayType(stat.type) || isOptionListStatType(stat.type)
+    default: isValueReference(stat.default) ? stat.default : isListStatType(stat.type)
         ? normalizeReferenceListValue(stat.default)
         : (typeof stat.default === 'boolean' ? stat.default : (typeof stat.default === 'number' || typeof stat.default === 'string' ? stat.default : (stat.type === 'boolean' ? false : 0))),
     type: stat.type,
@@ -463,7 +463,7 @@ export const resolveStatDefault = (stat: Stat, options: StatValueOptions = {}): 
             : resolveStatOptionPool(stat).map((option) => option.id!), stat);
     }
 
-    if (isReferenceListDisplayType(stat.type)) {
+    if (stat.type === 'textList' || isReferenceListDisplayType(stat.type)) {
         return limitStatList(normalizeReferenceListValue(stat.default), stat);
     }
 
@@ -513,7 +513,11 @@ export const normalizeStatValue = (value: unknown, stat: Stat, options: StatValu
         return Array.isArray(value) ? limitStatList(normalizeOptionListIds(value, stat), stat) : resolveStatDefault(stat, options);
     }
 
-    if (isReferenceListDisplayType(stat.type)) {
+    if (stat.type === 'textList' && typeof value === 'string') {
+        return limitStatList(value.split(',').map(entry => entry.trim()).filter(Boolean), stat);
+    }
+
+    if (stat.type === 'textList' || isReferenceListDisplayType(stat.type)) {
         return limitStatList(Array.isArray(value) ? normalizeReferenceListValue(value) : normalizeReferenceListValue(resolveStatDefault(stat, options)), stat);
     }
 
