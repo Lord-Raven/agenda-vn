@@ -6,7 +6,7 @@ import type { FunctionValueResolver } from './content/Function';
 import {LoadResponse} from "@chub-ai/stages-ts/dist/types/load";
 import { Actor, ACTOR_SCHEDULE_AVAILABLE, ACTOR_SCHEDULE_UNAVAILABLE, ActorSchedule, applyActorInitialStats, cloneActorSchedule, findBestNameMatch, getLinkedActorLore, resolveActorSchedule, ScheduleContext } from "./content/Actor";
 import { DEFAULT_VOICE_MODULATION } from '@lord-raven/novel-visualizer';
-import { buildInitialGlobalStatValues, findStatOptionByValue, formatReferenceStatText, formatStatOptionValueText, isListStatType, isReferenceStatType, resolveStatOptionPool, resolveReferenceKind, Stat, StatType, StatValue, StatUpdate, StatUpdateRule, StatUpdateAction, GameAction, OPPOSITE_BOOLEAN_VALUE, applyStatUpdateValue, cloneStat, cloneStatUpdateAction, cloneStatUpdateRules, includeNewOptionListOptions, normalizeStatValue, resolveStatText, setOptionListSourceResolver } from './content/Stat';
+import { buildInitialGlobalStatValues, findStatOptionByValue, formatReferenceStatText, formatStatOptionValueText, isListStatType, isReferenceStatType, resolveStatOptionPool, resolveReferenceKind, Stat, StatType, StatValue, StatUpdate, StatUpdateRule, StatUpdateAction, GameAction, OPPOSITE_BOOLEAN_VALUE, applyStatUpdateValue, cloneStat, cloneStatUpdateAction, cloneStatUpdateRules, includeNewOptionListOptions, normalizeReferenceListValue, normalizeStatValue, resolveStatText, setOptionListSourceResolver } from './content/Stat';
 import { GameFunction, cloneGameFunction, runFunctionScript, FunctionScriptBindings, FunctionScriptEntity, FunctionScriptObject, FunctionScriptTestResult, FunctionVariableBindings, isFunctionReference, functionReference, functionReferenceId, functionReferenceArguments, namedFunctionArguments, positionalFunctionArguments, parseFunctionCallText, isGlobalStatReference, globalStatReferenceId, isValueReference, listElementType, matchesValueType, validateFunctionResult, HEADER_VARIABLE_VALUE, MARKER_VARIABLE_VALUE, parseMovedContentValue, isStatReturnType, parseBoundStatReference } from './content/Function';
 import { resolveStatValue } from './content/Stat';
 import { evaluateValueExpression } from './content/ValueExpression';
@@ -702,7 +702,7 @@ export class Stage extends StageBase<InitStateType, ChatStateType, MessageStateT
         }
         const elementType = listElementType(type);
         if ((elementType || type === 'contentList') && Array.isArray(value)) {
-            return value.flatMap(entry => {
+            return normalizeReferenceListValue(value.flatMap(entry => {
                 const movedType = parseMovedContentValue(entry);
                 if (movedType && (elementType === movedType || type === 'contentList')) {
                     const resolved = this.resolveValue(entry, movedType, save, stack, variables);
@@ -728,7 +728,7 @@ export class Stage extends StageBase<InitStateType, ChatStateType, MessageStateT
                     : sourceType === type ? type : elementType!;
                 const resolved = this.resolveValue(entry, entryType, save, stack, variables);
                 return Array.isArray(resolved) ? resolved : [String(resolved)];
-            });
+            }));
         }
         return value as StatValue;
     }
@@ -2619,7 +2619,10 @@ export class Stage extends StageBase<InitStateType, ChatStateType, MessageStateT
             if (onError) onError(message);
             else console.error(message);
         };
-        const result = runFunctionScript(fn.script, this.buildFunctionScriptBindings(save, depth, nextContext, reportError, fn, args), reportError);
+        const rawResult = runFunctionScript(fn.script, this.buildFunctionScriptBindings(save, depth, nextContext, reportError, fn, args), reportError);
+        const result = isStatReturnType(fn.returnType) && isListStatType(fn.returnType) && Array.isArray(rawResult)
+            ? rawResult.filter(entry => entry != null && entry !== '')
+            : rawResult;
         if (!failed) validateFunctionResult(result, fn.returnType || 'void');
         return result;
     }

@@ -85,7 +85,7 @@ export const statListMaxLength = (stat: Stat): number | undefined => (
 const limitStatList = (values: string[], stat: Stat): string[] => values.slice(0, statListMaxLength(stat));
 
 export const normalizeReferenceListValue = (value: unknown): string[] => (
-    Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+    Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item !== '') : []
 );
 
 // The kind of content a reference stat (scalar or list) points to; shared by every place that needs to pick

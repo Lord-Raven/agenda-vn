@@ -171,6 +171,7 @@ export const FunctionEditor: FC<FunctionEditorProps> = ({
                         Options expose <strong>id</strong>, <strong>name</strong>, and <strong>description</strong>
                         {' '}as copies; editing them does not change the option definition.
                         Missing or inactive content is omitted. Unknown or non-list stats raise a script error.
+                        List stat values and list-returning functions omit undefined, null, and empty string entries.
                     </Typography>
                     <Typography variant="body2" style={{ color: 'var(--agenda-text-muted)', lineHeight: 1.5 }}>
                         You can also loop every active entity with <strong>actors()</strong>, <strong>locations()</strong>,

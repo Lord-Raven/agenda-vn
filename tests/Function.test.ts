@@ -388,6 +388,59 @@ test('list stat maximum truncates defaults and values while preserving unlimited
     assert.deepEqual(normalizeStatValue(['a'], { ...list, max: -1 }), []);
 });
 
+test('list stats omit missing entries before applying their maximum', () => {
+    for (const type of ['textList', 'actorList', 'itemList', 'locationList', 'contentList', 'optionList'] as const) {
+        const list = stat(type, type, {
+            default: ['a'], max: 2,
+            options: ['a', 'b'].map(id => ({ id, name: id, description: '' })),
+        });
+        const entries = [undefined, null, '', 'a', 'b', 'a'];
+        assert.deepEqual(normalizeStatValue(entries, list), ['a', 'b'], type);
+        assert.deepEqual(normalizeStatValue(entries, { ...list, max: undefined }), type === 'optionList' ? ['a', 'b'] : ['a', 'b', 'a'], type);
+        assert.deepEqual(resolveStatDefault({ ...list, default: ['', 'a', 'b'] }), ['a', 'b'], type);
+    }
+});
+
+test('list actions omit unset scalar references while preserving the original list', () => {
+    for (const [type, scalar] of [
+        ['textList', 'text'], ['actorList', 'actor'], ['itemList', 'item'],
+        ['locationList', 'location'], ['contentList', 'actor'], ['optionList', 'option'],
+    ] as const) {
+        const { stage, configuration, save } = fixture();
+        const list = stat('List', type, {
+            default: ['a'], max: 2,
+            options: ['a', 'b'].map(id => ({ id, name: id, description: '' })),
+        });
+        const field = stat('Field', scalar, { default: '' });
+        configuration.globalStats.push(list, field);
+        save.globalStatValues!.List = ['a'];
+        stage.saveGame = () => {};
+        const update = {
+            id: 'set', targetType: 'global' as const, targetId: 'any', statId: 'List',
+            operation: 'set' as const, value: [globalStatReference('List'), globalStatReference('Field'), 'b'],
+        };
+        assert.deepEqual(stage.resolveValue(update.value, type), ['a', 'b'], type);
+        stage.runButtonActions([update]);
+        assert.deepEqual(save.globalStatValues!.List, ['a', 'b'], type);
+    }
+});
+
+test('list function results and script writes omit missing entries but reject other invalid types', () => {
+    const { stage, configuration, save } = fixture();
+    configuration.functions = [
+        { id: 'list', name: 'List', description: '', returnType: 'actorList', script: 'return ["a", undefined, null, "", "b"];' },
+        { id: 'bad', name: 'Bad', description: '', returnType: 'actorList', script: 'return ["a", undefined, 3];' },
+        gameFunction('set("Party", [...get("Party"), getActor("missing")?.id, null, ""]);'),
+    ];
+    assert.deepEqual(stage.resolveValue(functionReference('list'), 'actorList'), ['a', 'b']);
+    assert.throws(() => stage.resolveValue(functionReference('bad'), 'actorList'), /Expected a actorList function result/);
+    stage.saveGame = () => {};
+    stage.runButtonActions([{ id: 'run', kind: 'function', functionId: 'test-function' }]);
+    assert.deepEqual(save.globalStatValues!.Party, ['b', 'deleted', 'missing', 'a']);
+    stage.setGlobalStatValue('Party', [functionReference('list')]);
+    assert.deepEqual(save.globalStatValues!.Party, ['a', 'b']);
+});
+
 test('option list updates limit final values without truncating remove operands', () => {
     const list = stat('choices', 'optionList', {
         options: ['a', 'b', 'c'].map(id => ({ id, name: id, description: '' })), max: 1,

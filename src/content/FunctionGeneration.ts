@@ -45,6 +45,7 @@ Only these game helpers are injected; there is no stage, save, player, or curren
   independent sequences. Prefer this over unseeded Math.random().
 Return the declared type: number/boolean primitives; text/option/content references as strings;
 textList as strings; option/content lists as arrays of IDs (not accessor objects or names).
+List values omit undefined, null, and empty string entries.
 void Functions need no return value. Function-backed values are read-only, including nested calls:
 do not use set/setField when computing a value. Explicit action invocations may mutate game state.
 Test runs on a cloned game state. Generation must not execute the script.
