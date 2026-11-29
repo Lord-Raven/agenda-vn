@@ -1738,12 +1738,26 @@ test('Apply immediately flushes a pending Screen type edit into the active save'
     }
 });
 
-test('text inputs offer the header variable only inside list pop-up contexts', () => {
+test('text pickers offer the header variable only inside list pop-up contexts and retain selected bindings', () => {
     const text = stat('Team', 'text', '');
-    const plain = renderToStaticMarkup(<StatValueInput stat={text} value="red" onChange={() => {}} />);
-    assert.doesNotMatch(plain, /Use Header/);
-    const offered = renderToStaticMarkup(<HeaderVariableContext.Provider value={true}><StatValueInput stat={text} value="red" onChange={() => {}} /></HeaderVariableContext.Provider>);
-    assert.match(offered, /Use Header/);
+    let changed: StatValue | undefined;
+    const render = (headerAvailable: boolean) => <HeaderVariableContext.Provider value={headerAvailable}>
+        <StatValueInput stat={text} value="red" onChange={value => { changed = value; }} />
+    </HeaderVariableContext.Provider>;
+    let renderer!: ReturnType<typeof create>;
+    act(() => { renderer = create(render(false)); });
+    try {
+        assert.ok(!renderer.root.findByType(SearchableOptionPicker).props.options.some((option: { key: string }) => option.key === HEADER_VARIABLE_VALUE));
+        act(() => { renderer.update(render(true)); });
+        const picker = renderer.root.findByType(SearchableOptionPicker);
+        assert.ok(picker.props.options.some((option: { key: string }) => option.key === HEADER_VARIABLE_VALUE));
+        act(() => picker.props.onChange(HEADER_VARIABLE_VALUE));
+        assert.equal(changed, HEADER_VARIABLE_VALUE);
+        assert.equal(renderer.root.findAllByType('input').length, 0);
+    } finally {
+        act(() => renderer.unmount());
+    }
     const bound = renderToStaticMarkup(<StatValueInput stat={text} value={HEADER_VARIABLE_VALUE} onChange={() => {}} />);
-    assert.match(bound, />Header<.*Replace/);
+    assert.match(bound, />Header</);
+    assert.doesNotMatch(bound, /Replace|<input/);
 });

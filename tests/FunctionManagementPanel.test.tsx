@@ -412,11 +412,12 @@ test('every stat input uses a single input or picker and preserves references wi
         if (!isStatReturnType(returnType)) continue;
         const html = renderToStaticMarkup(<StatValueInput stat={valueStat(returnType)} value={functionReference(returnType)} onChange={() => {}} stage={stage} />);
         assert.doesNotMatch(html, /aria-label="Value source"|<select/, returnType);
-        if (returnType === 'number' || returnType === 'text') {
+        if (returnType === 'number') {
             assert.ok(html.includes(`value="function:${returnType}"`), returnType);
             assert.doesNotMatch(html, /type="number"/);
         } else {
             assert.match(html, new RegExp(`${returnType} function\\(\\)`), returnType);
+            if (returnType === 'text') assert.doesNotMatch(html, /<input/);
         }
     }
 });

@@ -119,6 +119,23 @@ test('settings and outcome controls substitute labels and settings descriptions'
     assert.match(outcomeHtml, /Alice health 7/);
 });
 
+test('string settings use only a text blank with literals or references in existing and new games', () => {
+    const { configuration, save, stage } = fixture();
+    configuration.controls = [new Control({ type: 'settings', statId: 'Text' })];
+    configuration.functions = [{ id: 'greeting', name: 'Greeting', description: '', returnType: 'text', script: 'return "Hi";' }];
+    for (const value of ['hello', functionReference('greeting')]) {
+        configuration.globalStats = [makeStat('Text', { type: 'text', default: value })];
+        save.globalStatValues = { Text: value };
+        for (const isNewGame of [false, true]) {
+            const html = renderToStaticMarkup(<TooltipProvider>
+                <SettingsScreen stage={() => stage} isNewGame={isNewGame} onCancel={() => {}} onConfirm={() => {}} setScreenType={() => {}} />
+            </TooltipProvider>);
+            assert.match(html, new RegExp(`<textarea[^>]*rows="2"[^>]*>${value}</textarea>`));
+            assert.doesNotMatch(html, /Edit text value|Choose text source|Formula value/);
+        }
+    }
+});
+
 test('control tag evaluation surfaces errors and cannot mutate game state', () => {
     const { configuration, save, stage } = fixture();
     configuration.globalStats = [makeStat('Gold', { default: 3 })];

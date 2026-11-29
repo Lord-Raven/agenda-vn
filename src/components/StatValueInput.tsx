@@ -24,11 +24,13 @@ interface StatValueInputProps {
     allowExpression?: boolean;
     // Stat update values may set a boolean stat to the opposite of its current value.
     allowOpposite?: boolean;
+    // Player-facing string editors omit formula guidance and source pickers.
+    plainText?: boolean;
     // The owning entity's statMap etc., so a sourced option stat only offers that entity's active options.
     optionContext?: OptionListSourceContext;
 }
 
-export const StatValueInput: FC<StatValueInputProps> = ({ stat, value, onChange, actors = [], items = [], locations = [], stage, allowExpression = false, allowOpposite = false, optionContext }) => {
+export const StatValueInput: FC<StatValueInputProps> = ({ stat, value, onChange, actors = [], items = [], locations = [], stage, allowExpression = false, allowOpposite = false, plainText = false, optionContext }) => {
     const stageInstance = typeof stage === 'function' ? stage() : stage;
     const allowedOptions = useContext(PickerAllowedOptionsContext);
     const variableContentType = useContext(VariableContentContext);
@@ -131,7 +133,9 @@ export const StatValueInput: FC<StatValueInputProps> = ({ stat, value, onChange,
     }
 
     if (stat.type === 'text') {
-        return <HeaderTextInput value={value} onChange={onChange} stage={stage} />;
+        return plainText
+            ? <TextInput fullWidth aria-label="Text value" value={String(value ?? '')} onChange={event => onChange(event.target.value)} />
+            : <FormulaValueInput value={value} onChange={onChange} stage={stage} />;
     }
 
     if (stat.type === 'textList') {
@@ -211,32 +215,9 @@ const StringListInput: FC<Pick<StatValueInputProps, 'stat' | 'value' | 'onChange
         hideCurrentElements valueEditor={editor} renderButton={() => <span style={{ overflowWrap: 'anywhere' }}>{values.map(sourceLabel).join(', ') || 'No strings'}</span>} />;
 };
 
-// Text input that, inside a list pop-up, can instead bind to the current page's header.
-const HeaderTextInput: FC<Pick<StatValueInputProps, 'value' | 'onChange' | 'stage'>> = ({ value, onChange, stage }) => {
+const FormulaValueInput: FC<Pick<StatValueInputProps, 'value' | 'onChange' | 'allowExpression' | 'stage'> & { numeric?: boolean }> = ({ value, onChange, numeric = false, allowExpression, stage }) => {
     const headerAvailable = useContext(HeaderVariableContext);
     const markerAvailable = useContext(MarkerTextVariableContext);
-    const buttonStyle = { border: '1px solid var(--agenda-line-subtle)', borderRadius: '8px', background: 'var(--agenda-surface-raised)', color: 'var(--agenda-text-primary)', cursor: 'pointer', padding: '4px 10px', whiteSpace: 'nowrap' as const };
-    if (value === HEADER_VARIABLE_VALUE || value === MARKER_VARIABLE_VALUE) {
-        return (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ padding: '4px 10px', borderRadius: '999px', border: '1px solid var(--agenda-highlight)', color: 'var(--agenda-text-primary)', fontSize: 12 }}>{value === MARKER_VARIABLE_VALUE ? 'Variable' : 'Header'}</span>
-                <button type="button" style={buttonStyle} onClick={() => onChange('')}>Replace</button>
-            </div>
-        );
-    }
-    if (!headerAvailable && !markerAvailable) {
-        return <FormulaValueInput value={value} onChange={onChange} stage={stage} />;
-    }
-    return (
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
-            <div style={{ flex: 1, minWidth: 0 }}><FormulaValueInput value={value} onChange={onChange} stage={stage} /></div>
-            {headerAvailable && <button type="button" style={buttonStyle} title="Use the pop-up page's header text" onClick={() => onChange(HEADER_VARIABLE_VALUE)}>Use Header</button>}
-            {markerAvailable && <button type="button" style={buttonStyle} title="Use the content passed to this marker" onClick={() => onChange(MARKER_VARIABLE_VALUE)}>Use Variable</button>}
-        </div>
-    );
-};
-
-const FormulaValueInput: FC<Pick<StatValueInputProps, 'value' | 'onChange' | 'allowExpression' | 'stage'> & { numeric?: boolean }> = ({ value, onChange, numeric = false, allowExpression, stage }) => {
     const [draft, setDraft] = useState(String(value ?? ''));
     const [error, setError] = useState('');
     const selection = useRef<{ start: number; end: number } | null>(null);
@@ -299,14 +280,20 @@ const FormulaValueInput: FC<Pick<StatValueInputProps, 'value' | 'onChange' | 'al
             }}
         />;
     }
-    if (stage) {
-        return <div style={{ display: 'grid', gap: 4, minWidth: 0 }}>
-            {editor}
-            <SearchableOptionPicker options={[]} functionType="text" stage={stage}
-                value={isValueReference(value) ? value : undefined}
-                title="Choose text source" emptyLabel="Choose text source"
-                onChange={next => { if (typeof next === 'string') onChange(next); }} />
-        </div>;
+    if (!numeric) {
+        return <SearchableOptionPicker
+            options={[
+                ...(headerAvailable || value === HEADER_VARIABLE_VALUE ? [{ key: HEADER_VARIABLE_VALUE, label: 'Header', description: "The pop-up page's header text." }] : []),
+                ...(markerAvailable || value === MARKER_VARIABLE_VALUE ? [{ key: MARKER_VARIABLE_VALUE, label: 'Variable', description: 'The content passed to this marker.' }] : []),
+            ]}
+            functionType="text" stage={stage}
+            value={String(value ?? '')}
+            title="Edit text value" buttonAriaLabel="Edit text value"
+            emptyLabel={String(value ?? '') || 'Enter value'}
+            renderButton={value === HEADER_VARIABLE_VALUE || value === MARKER_VARIABLE_VALUE || isValueReference(value) ? undefined : () => <span style={{ overflowWrap: 'anywhere' }}>{String(value ?? '') || 'Enter value'}</span>}
+            valueEditor={editor}
+            onChange={next => { if (typeof next === 'string') onChange(next); }}
+        />;
     }
     return editor;
 };

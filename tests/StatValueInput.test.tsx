@@ -7,13 +7,102 @@ import { StatValueInput } from '../src/components/StatValueInput';
 import { SearchableOptionPicker } from '../src/components/SearchableOptionPicker';
 import { cloneStat, StatValue } from '../src/content/Stat';
 import { boundStatReference, functionReference, globalStatReference, valuePickerOptions } from '../src/content/Function';
-import { MovedContentContext, VariableContentContext } from '../src/components/VariableContentContext';
+import { HeaderVariableContext, MarkerTextVariableContext, MovedContentContext, VariableContentContext } from '../src/components/VariableContentContext';
 import { Stage } from '../src/Stage';
 import { Chip } from '@mui/material';
 
 const score = cloneStat({
     id: 'score', name: 'Score', type: 'number', default: 0, guidance: '',
     llmSees: { value: false, conditions: [] }, llmMaintained: { value: false, conditions: [] },
+});
+
+test('string picker contains the text editor above search and supports literals and parameterized sources', () => {
+    const text = cloneStat({ ...score, id: 'text', name: 'Text source', type: 'text', default: '' });
+    const stage: Stage = Object.create(Stage.prototype);
+    stage.getConfiguration = () => ({
+        globalStats: [text],
+        functions: [{
+            id: 'greeting', name: 'Greeting', description: '', returnType: 'text', script: 'throw new Error("Do not evaluate");',
+            parameters: [cloneStat({ ...score, id: 'amount', name: 'Amount', default: 3 })],
+        }],
+    } as ReturnType<Stage['getConfiguration']>);
+    stage.getSave = () => ({ globalStatValues: {} } as ReturnType<Stage['getSave']>);
+    const portalMock = mock.method(ReactDOM, 'createPortal', (children: React.ReactNode) => children);
+    const documentDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'document');
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { body: {} } });
+    let renderer: ReturnType<typeof create> | undefined;
+    let value: StatValue = 'Hello';
+    const render = () => <StatValueInput stat={text} value={value} onChange={next => { value = next; }} stage={stage} />;
+    try {
+        act(() => { renderer = create(render()); });
+        const root = renderer!.root;
+        const button = (label: string) => root.findAllByType('button').find(node =>
+            node.props['aria-label'] === label || node.children.includes(label)
+            || node.findAllByType('span').some(span => span.children.includes(label)))!;
+        const open = () => act(() => button('Edit text value').props.onClick());
+        const input = () => root.findAllByType('input').find(node => node.props['aria-label'] === 'Formula value')!;
+        assert.equal(root.findAllByType('input').length, 0);
+        assert.ok(button('Edit text value').findAllByType('span').some(span => span.children.includes('Hello')));
+        open();
+        assert.equal(root.findAllByType('input').length, 2);
+        assert.equal(root.findAllByType('input')[0], input());
+        assert.equal(root.findAllByType('input')[1].props.placeholder, 'Search');
+        act(() => input().props.onChange({ target: { value: 'Typed text' } }));
+        act(() => input().props.onBlur());
+        assert.equal(value, 'Typed text');
+        act(() => { renderer!.update(render()); });
+        act(() => button('Text source').props.onClick());
+        assert.equal(value, globalStatReference('text'));
+        act(() => { renderer!.update(render()); });
+        assert.equal(root.findAllByType('input').length, 0);
+        assert.ok(button('Edit text value').findAllByType('span').some(span => span.children.includes('Text source')));
+        open();
+        assert.equal(input().props.value, globalStatReference('text'));
+        act(() => button('Greeting(Amount)').props.onClick());
+        act(() => button('Confirm').props.onClick());
+        assert.equal(value, functionReference('greeting', { amount: 3 }));
+        act(() => { renderer!.update(render()); });
+        open();
+        act(() => input().props.onChange({ target: { value: '' } }));
+        act(() => input().props.onBlur());
+        assert.equal(value, '');
+        act(() => { renderer!.update(render()); });
+        act(() => button('Close').props.onClick());
+        assert.equal(root.findAllByType('input').length, 0);
+        assert.ok(button('Edit text value').findAllByType('span').some(span => span.children.includes('Enter value')));
+    } finally {
+        if (renderer) act(() => renderer!.unmount());
+        portalMock.mock.restore();
+        if (documentDescriptor) Object.defineProperty(globalThis, 'document', documentDescriptor);
+        else Reflect.deleteProperty(globalThis, 'document');
+    }
+});
+
+test('string inputs without a stage still use a picker, while player-facing strings stay plain', () => {
+    const text = cloneStat({ ...score, type: 'text', default: '' });
+    let changed: StatValue | undefined;
+    let renderer!: ReturnType<typeof create>;
+    const render = (plainText: boolean) => (
+        <HeaderVariableContext.Provider value={true}>
+            <MarkerTextVariableContext.Provider value={true}>
+                <StatValueInput stat={text} value="hello" plainText={plainText} onChange={next => { changed = next; }} />
+            </MarkerTextVariableContext.Provider>
+        </HeaderVariableContext.Provider>
+    );
+    act(() => { renderer = create(render(false)); });
+    try {
+        assert.equal(renderer.root.findAllByType(SearchableOptionPicker).length, 1);
+        assert.equal(renderer.root.findAllByType('input').length, 0);
+        act(() => { renderer.update(render(true)); });
+        assert.equal(renderer.root.findAllByType(SearchableOptionPicker).length, 0);
+        const inputs = renderer.root.findAllByType('input');
+        assert.equal(inputs.length, 1);
+        assert.equal(inputs[0].props.title, undefined);
+        act(() => inputs[0].props.onChange({ target: { value: 'player text' } }));
+        assert.equal(changed, 'player text');
+    } finally {
+        act(() => renderer.unmount());
+    }
 });
 
 test('string list picker edits literal chips and offers string and string list sources', () => {

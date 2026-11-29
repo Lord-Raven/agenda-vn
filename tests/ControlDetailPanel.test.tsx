@@ -52,6 +52,31 @@ const sourceStat = (id: string, type: StatType, value: string | string[] = '') =
     llmSees: { value: true, conditions: [] }, llmMaintained: { value: true, conditions: [] },
 });
 
+test('player-facing string stat editor controls use only a text blank even when sources exist', () => {
+    const control = new Control({ type: 'statEditor', statId: 'text' });
+    const stage = createStage(control);
+    stage.getConfiguration().globalStats = [sourceStat('text', 'text', 'hello')];
+    stage.getConfiguration().functions = [{
+        id: 'greeting', name: 'Greeting', description: '', returnType: 'text', script: 'return "Hi";',
+    }];
+    let changed: unknown;
+    let activations = 0;
+    stage.setGlobalStatValue = (id, value) => { assert.equal(id, 'text'); changed = value; };
+    let renderer!: ReturnType<typeof create>;
+    act(() => { renderer = create(<ControlRenderer control={control} stage={() => stage} onActivate={() => { activations++; }} />); });
+    try {
+        assert.equal(renderer.root.findAllByType(SearchableOptionPicker).length, 0);
+        const inputs = renderer.root.findAllByType('input');
+        assert.equal(inputs.length, 1);
+        assert.equal(inputs[0].props.value, 'hello');
+        act(() => inputs[0].props.onChange({ target: { value: 'player text' } }));
+        assert.equal(changed, 'player text');
+        assert.equal(activations, 1);
+    } finally {
+        act(() => renderer.unmount());
+    }
+});
+
 test('stat editor picker sources are configured and saved independently of the edited stat', () => {
     const control = new Control({ type: 'statEditor', statId: 'target' });
     const stage = createStage(control);

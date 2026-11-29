@@ -197,6 +197,7 @@ export const ControlRenderer: FC<ControlRendererProps> = ({ control, stage, onAc
             ) : control.type === 'statEditor' ? (
                 <StatValueInput
                     stat={stat}
+                    plainText
                     value={rawValue}
                     onChange={(nextValue) => {
                         stageInstance.setGlobalStatValue(stat.id, nextValue);
