@@ -440,7 +440,10 @@ export const SkitScreen: FC<SkitScreenProps> = ({ stage, setScreenType, isVertic
             {showContentManagement && (
                 <ContentManagementScreen
                     stage={stage}
-                    onClose={() => setShowContentManagement(false)}
+                    onClose={() => {
+                        stage().saveGame();
+                        setShowContentManagement(false);
+                    }}
                 />
             )}
         </BlurredBackground>

@@ -71,15 +71,12 @@ export function updateItemDescription(itemId: string, description: string, stage
             stage.updateConfiguration({ lorebook: stage.getConfiguration().lorebook || [] });
         } else {
             save.lorebook = save.lorebook || [];
-            stage.saveGame();
         }
     }
 
     item.description = description;
     if (isCreatorMode) {
         stage.updateConfiguration({ items: stage.getConfiguration().items || [] });
-    } else {
-        stage.saveGame();
     }
 }
 
@@ -120,7 +117,6 @@ export function upsertItemLoreEntry(item: Item, oldName: string, stage: Stage, i
         stage.updateConfiguration({ lorebook });
     } else {
         save.lorebook = save.lorebook || [];
-        stage.saveGame();
     }
 }
 

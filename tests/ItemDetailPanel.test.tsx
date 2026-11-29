@@ -201,6 +201,7 @@ for (const isCreatorMode of [false, true]) {
             assert.equal(items[0].active, true);
             assert.equal((isCreatorMode ? configuration.lorebook : save.lorebook)?.length, 1);
             assert.equal(onDeactivate.mock.callCount(), 0);
+            assert.equal((stage.saveGame as unknown as ReturnType<typeof mock.fn>).mock.callCount(), 0);
         } finally {
             panel.restore();
         }

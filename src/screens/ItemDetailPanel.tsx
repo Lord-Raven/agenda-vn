@@ -138,7 +138,6 @@ export const ItemDetailPanel: FC<ItemDetailPanelProps> = ({ item, stage, isCreat
             save.inventory = (save.inventory || []).map((candidate) =>
                 candidate.id === item.id ? new Item(item) : candidate,
             );
-            stage().saveGame();
         }
 
         onUpdate?.();
@@ -174,6 +173,13 @@ export const ItemDetailPanel: FC<ItemDetailPanelProps> = ({ item, stage, isCreat
 
         if (autoSaveTimeoutRef.current) {
             clearTimeout(autoSaveTimeoutRef.current);
+        }
+
+        // Manage mode only updates the in-memory save; closing Content Management writes it out, so apply edits
+        // immediately rather than risk a debounced edit landing after that save.
+        if (!isCreatorMode) {
+            persistItem(editedItem, editedStatMap);
+            return;
         }
 
         autoSaveTimeoutRef.current = window.setTimeout(() => {
@@ -319,7 +325,6 @@ export const ItemDetailPanel: FC<ItemDetailPanelProps> = ({ item, stage, isCreat
             if (shouldRemoveLinkedLore) {
                 save.lorebook = (save.lorebook || []).filter((entry) => entry.id !== linkedLore.id);
             }
-            stage().saveGame();
         }
 
         stage().showPriorityMessage(`${item.name || 'Item'} is now inactive and hidden from management.`);
