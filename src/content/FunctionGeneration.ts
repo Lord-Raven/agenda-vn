@@ -3,7 +3,7 @@ import type { GameFunction } from './Function';
 import { compileFunctionScript } from './Function';
 import type { Stat } from './Stat';
 import { getActorLore } from './Actor';
-import { formatLoreEntriesAsContext, selectConstantLoreEntries } from './Lore';
+import { formatLoreEntriesAsContext, processLoreText, selectConstantLoreEntries } from './Lore';
 import { formatCurrentDate } from './Skit';
 import { buildPrompt } from '../utils/PromptBuilder';
 
@@ -60,6 +60,9 @@ export async function generateFunctionScript(fn: GameFunction, functions: GameFu
         default: stat.default, min: stat.min, max: stat.max,
         options: stat.options, optionSourceStatId: stat.optionSourceStatId,
     });
+    const describeContextStat = (stat: Stat) => ({
+        ...describeStat(stat), guidance: processLoreText(stat.guidance, stage),
+    });
     const describeFunction = (candidate: GameFunction) => ({
         id: candidate.id, name: candidate.name, description: candidate.description,
         returnType: candidate.returnType, parameters: (candidate.parameters || []).map(describeStat),
@@ -86,10 +89,10 @@ export async function generateFunctionScript(fn: GameFunction, functions: GameFu
             .map(item => ({ id: item.id, name: item.name, description: item.description })))
         .addBlock('Current Date', formatCurrentDate(save.currentDate, save.currentTimeOfDay))
         .addBlock('Stat Definitions', {
-            global: configuration.globalStats.map(describeStat),
-            actor: configuration.actorStats.map(describeStat),
-            location: configuration.locationStats.map(describeStat),
-            item: configuration.itemStats.map(describeStat),
+            global: configuration.globalStats.map(describeContextStat),
+            actor: configuration.actorStats.map(describeContextStat),
+            location: configuration.locationStats.map(describeContextStat),
+            item: configuration.itemStats.map(describeContextStat),
         })
         .addBlock('Current Function', { ...describeFunction(fn), script: fn.script })
         .addBlock('Other Functions', functions.filter(candidate => candidate.id !== fn.id).map(describeFunction))

@@ -118,6 +118,20 @@ test('function generation evaluates world lore against the active skit', async (
     assert.doesNotMatch(prompt, /Ally is present\./);
 });
 
+test('function generation resolves configured stat guidance without rewriting it', async () => {
+    const { stage, fn, configuration } = fixture();
+    const guidance = '{{Train Name}} / {{user}} / {{Missing}}';
+    configuration.globalStats.push(cloneStat({ id: 'train', name: 'Train Name', type: 'text', default: 'Express' }));
+    for (const stats of [configuration.globalStats, configuration.actorStats, configuration.itemStats, configuration.locationStats]) {
+        stats.push(cloneStat({ id: `test-${stats.length}`, name: 'Test', type: 'text', guidance }));
+    }
+    let prompt = '';
+    stage.generateText = async value => { prompt = value; return '<Script>return;</Script>'; };
+    await generateFunctionScript(fn, [fn], stage);
+    assert.equal(prompt.split('Express / Player / {{Missing}}').length - 1, 4);
+    assert.equal(configuration.actorStats[0].guidance, guidance);
+});
+
 test('function generation documents evaluated actor locations and accepts scripts using them', async () => {
     const { stage, fn } = fixture();
     const body = "return getActor('Player')?.getLocation()?.id ?? '';";

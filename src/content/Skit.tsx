@@ -5,7 +5,7 @@ import { Stage } from "../Stage";
 import { Actor, ACTOR_SCHEDULE_AVAILABLE, buildActorContext, findBestNameMatch, getActorLore, resolveActorSchedule } from "./Actor";
 import { getLocationDescription, getLocationName } from "./Location";
 import { formatTimeSlot } from "./CalendarEvent";
-import { buildLoreEntryBlocks, formatLoreEntriesAsContext, getLorePerContentType, isLoreProbabilityActive, MAX_ENTRIES } from "./Lore";
+import { buildLoreEntryBlocks, formatLoreEntriesAsContext, getLorePerContentType, isLoreProbabilityActive, MAX_ENTRIES, processLoreText } from "./Lore";
 import {buildPrompt, PromptBuilder} from "../utils/PromptBuilder.js";
 import {
     buildStructuredExampleResponse,
@@ -15,7 +15,7 @@ import {
     StructuredFieldDefinition,
 } from "../utils/StructuredResponse.js";
 import { ConditionContext, evaluateConditionCollections, hasVariableContentTarget } from './Condition';
-import { findStatOptionByValue, formatStatOptionValueText, isStatLlmMaintained, isStatLlmSeen, mapReferenceStatValue, normalizeStatValue, resolveAvailableStatOptions, resolveStatText, StatType, StatValue } from './Stat';
+import { findStatOptionByValue, formatStatOptionValueText, isStatLlmMaintained, isStatLlmSeen, mapReferenceStatValue, normalizeStatValue, resolveAvailableStatOptions, StatType, StatValue } from './Stat';
 
 const getDayDifference = (startDate: string, endDate: string): number => {
     const start = new Date(`${startDate}T00:00:00Z`);
@@ -64,9 +64,12 @@ const buildActorStatPromptContext = (stage: Stage, save: ReturnType<Stage['getSa
     const builder = buildPrompt('ActorStatContext')
         .addBlock('GeneralGuidance',
             'These are the established actor-level stats that are managed by this game; they should be used to appropriately guide the narrative and can be updated via inclusion of StatChange tags.');
-    stats.forEach(stat => builder.addBlock(stat.name, statBuilder => statBuilder
-        .addBlock('Guidance', resolveStatText(stat.guidance, stage) || 'None provided.')
-        .addBlock('Updatable', stat.llmMaintained ? 'true' : 'false'))); // Naive true if these is the possibility of the stat being maintained by the LLM
+    stats.forEach(stat => {
+        const guidance = processLoreText(stat.guidance, stage) || 'None provided.';
+        builder.addBlock(stat.name, statBuilder => statBuilder
+            .addBlock('Guidance', guidance)
+            .addBlock('Updatable', stat.llmMaintained ? 'true' : 'false')); // Naive true if these is the possibility of the stat being maintained by the LLM
+    });
     return builder;
 };
 
@@ -84,7 +87,9 @@ const buildGlobalStatPromptContext = (stage: Stage, save: ReturnType<Stage['getS
     const builder = buildPrompt('GlobalStatContext')
         .addBlock('GeneralGuidance',
             'These are the established global-level stats and current values managed by this game; they should be used to appropriately guide the narrative and can be updated via inclusion of StatChange tags.');
-    visibleStats.forEach(stat => builder.addBlock(stat.name, statBuilder => {
+    visibleStats.forEach(stat => {
+        const guidance = processLoreText(stat.guidance, stage) || 'None provided.';
+        builder.addBlock(stat.name, statBuilder => {
             const value = stage.readStatValue(values[stat.id], stat, save);
             const optionValue = value === undefined ? undefined : formatStatOptionValueText(stat, value);
             const referenceValue = value === undefined ? '' : formatReferenceStatValue(stat, value, stage);
@@ -95,13 +100,14 @@ const buildGlobalStatPromptContext = (stage: Stage, save: ReturnType<Stage['getS
 
             statBuilder
                 .addBlock('Value', valueText)
-                .addBlock('Guidance', resolveStatText(stat.guidance, stage) || 'None provided.')
+                .addBlock('Guidance', guidance)
                 .addBlock('Updatable', String(isStatLlmMaintained(stat, conditionContext)));
             if (options.length > 0) {
                 statBuilder.addBlock('ValidOptions', options.join(', '));
             }
             return statBuilder;
-        }));
+        });
+    });
 
     return builder;
 };

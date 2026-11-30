@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import { GameConfiguration, SaveType, Stage } from '../src/Stage';
-import { Actor } from '../src/content/Actor';
+import { Actor, distillActor } from '../src/content/Actor';
 import { Emotion } from '../src/content/Emotion';
 import { Location } from '../src/content/Location';
 import { OutcomeType } from '../src/content/Outcome';
@@ -132,6 +132,67 @@ test('variable actor properties gate stat visibility and stat changes during ski
         assert.equal(prompts[0].includes('These are the established actor-level stats'), allowed);
         assert.equal(entries[0].outcomes.some(outcome => outcome.type === OutcomeType.ACTOR_STAT), allowed);
     }
+});
+
+test('scene request resolves stat guidance using current values without changing its source', async () => {
+    const { stage, skit, save } = fixture();
+    const configuration = stage.getConfiguration();
+    const train = cloneStat({ id: 'train', name: 'Train Name', type: 'text', default: 'Default train' });
+    configuration.globalStats.push(train);
+    configuration.functions.push({
+        id: 'label', name: 'Train Label', description: '', returnType: 'text',
+        script: 'return "Express";',
+    });
+    const guidance = '{{Train Name}} / {{global:Train Name}} / {{Train Label}} / {{user}} / {{Missing}} / {{char}}';
+    configuration.actorStats[0].guidance = guidance;
+    configuration.globalStats[0].guidance = guidance;
+    const prompts: string[] = [];
+    stage.generateText = async prompt => {
+        prompts.push(prompt);
+        return prompts.length % 2 === 1
+            ? '<Entry><Speaker>Narrator</Speaker><Message>A scene.</Message></Entry>'
+            : '<Entry><Index>0</Index></Entry>';
+    };
+
+    for (const value of ['First train', 'Second train']) {
+        save.globalStatValues!.train = value;
+        const start = prompts.length;
+        await generateSkitScript(skit, stage);
+        const prompt = prompts[start];
+        const expected = `${value} / ${value} / Express / Player / {{Missing}} / {{char}}`;
+        assert.equal(prompt.split(expected).length - 1, 2);
+    }
+    assert.equal(configuration.actorStats[0].guidance, guidance);
+    assert.equal(configuration.globalStats[0].guidance, guidance);
+});
+
+test('errors resolving stat guidance surface before a scene request', async () => {
+    const { stage, skit } = fixture();
+    stage.getConfiguration().actorStats[0].guidance = '{{Broken}}';
+    stage.getConfiguration().functions.push({
+        id: 'broken', name: 'Broken', description: '', returnType: 'text',
+        script: 'throw new Error("Guidance failed");',
+    });
+    await assert.rejects(generateSkitScript(skit, stage), /Guidance failed/);
+});
+
+test('actor distillation resolves stat guidance in both prompt and response format', async () => {
+    const { stage, save } = fixture();
+    const actor = save.actors.ally;
+    actor.statMap.resolve = 4;
+    const guidance = '{{Train Name}} / {{char}} / {{char:Resolve}}';
+    const configuration = stage.getConfiguration();
+    configuration.globalStats.push(cloneStat({ id: 'train', name: 'Train Name', type: 'text', default: 'Express' }));
+    configuration.actorStats[0].guidance = guidance;
+    stage.generationPromises = {};
+    let prompt = '';
+    stage.generateText = async value => {
+        prompt = value;
+        throw new Error('Stop after capturing request');
+    };
+    await distillActor(actor, { name: actor.name, personality: '' }, stage);
+    assert.equal(prompt.split('Express / Ally / 4').length - 1, 2);
+    assert.equal(configuration.actorStats[0].guidance, guidance);
 });
 
 test('guidance includes scheduled locations for available characters but not in present actor context', async () => {

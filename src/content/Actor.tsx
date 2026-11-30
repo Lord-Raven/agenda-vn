@@ -1,7 +1,7 @@
 import { v4 as generateUuid } from 'uuid';
 import { Emotion, EMOTION_PROMPTS, EmotionPack, EmotionPromptMap } from './Emotion';
 import { Stage } from '../Stage';
-import { Stat, StatValue, formatReferenceStatText, isNumericDisplayType, isReferenceStatType, isStatLlmSeen, normalizeLocationListValue, normalizeStatValue, resolveStatDefault, resolveStatText } from './Stat';
+import { Stat, StatValue, formatReferenceStatText, isNumericDisplayType, isReferenceStatType, isStatLlmSeen, normalizeLocationListValue, normalizeStatValue, resolveStatDefault } from './Stat';
 import { AspectRatio } from '@chub-ai/stages-ts';
 import { createLoreEntry, formatLoreEntriesAsContext, getLorePerContentType, processLoreText, selectConstantLoreEntries } from './Lore';
 import {buildPrompt, PromptBuilder} from "../utils/PromptBuilder.js";
@@ -316,13 +316,13 @@ const OUTFIT_PROMPT_FIELDS: StructuredFieldDefinition[] = [
     },
 ];
 
-function buildActorStatFields(actorStats: Stat[], stage?: Stage): StructuredFieldDefinition[] {
+function buildActorStatFields(actorStats: Stat[]): StructuredFieldDefinition[] {
     return actorStats.map((stat, index) => ({
         key: `stat_${index}`,
         label: `STAT ${index + 1}`,
         description:
             `${stat.type === 'boolean' ? 'Boolean value' : 'Numeric value'} for "${stat.name}".` +
-            ` Guidance: ${resolveStatText(stat.guidance, stage) || 'N/A'}.` +
+            ` Guidance: ${stat.guidance || 'N/A'}.` +
             `${stat.type === 'boolean' ? ` Default: ${stat.default === true}.` : ` Range: ${typeof stat.min === 'number' ? stat.min : '-inf'} to ${typeof stat.max === 'number' ? stat.max : '+inf'}. Default: ${Number.isFinite(stat.default) ? Number(stat.default) : 0}.`}`,
     }));
 }
@@ -382,8 +382,10 @@ export async function distillActor(actor: Actor, definition: any, stage: Stage, 
     console.log(definition);
 
     // Location stats reference atlas IDs, which the distillation model has no way to supply.
-    const actorStats = (stage.getConfiguration().actorStats || []).filter(stat => stat?.name?.trim() && stat.type !== 'location');
-    const actorStatFields = buildActorStatFields(actorStats, stage);
+    const actorStats = (stage.getConfiguration().actorStats || [])
+        .filter(stat => stat?.name?.trim() && stat.type !== 'location')
+        .map(stat => ({ ...stat, guidance: processLoreText(stat.guidance, stage, actor) }));
+    const actorStatFields = buildActorStatFields(actorStats);
     const distillationFields = DISTILLATION_FIELDS.concat(actorStatFields);
 
     // Preserve content while removing JSON-like structures.
@@ -395,12 +397,12 @@ export async function distillActor(actor: Actor, definition: any, stage: Stage, 
     const actorStatContext = actorStats.length > 0
         ? actorStats.map((stat, index) => {
             if (stat.type === 'boolean') {
-                return `${index + 1}. ${stat.name}\nGuidance: ${resolveStatText(stat.guidance, stage) || 'N/A'}\nType: boolean\nDefault: ${stat.default === true}`;
+                return `${index + 1}. ${stat.name}\nGuidance: ${stat.guidance || 'N/A'}\nType: boolean\nDefault: ${stat.default === true}`;
             }
             const defaultValue = Number.isFinite(stat.default) ? Number(stat.default) : 0;
             const minValue = typeof stat.min === 'number' ? `${stat.min}` : '-inf';
             const maxValue = typeof stat.max === 'number' ? `${stat.max}` : '+inf';
-            return `${index + 1}. ${stat.name}\nGuidance: ${resolveStatText(stat.guidance, stage) || 'N/A'}\nRange: ${minValue} to ${maxValue}\nDefault: ${defaultValue}`;
+            return `${index + 1}. ${stat.name}\nGuidance: ${stat.guidance || 'N/A'}\nRange: ${minValue} to ${maxValue}\nDefault: ${defaultValue}`;
         }).join('\n\n')
         : 'No custom actor stats are configured.';
 
