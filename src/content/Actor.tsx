@@ -16,6 +16,7 @@ import { formatCurrentDate } from './Skit';
 import { ACTOR_VOICES, DEFAULT_VOICE_MODULATION, formatActorVoiceLabel, normalizeVoiceModulation, VoiceModulation } from '@lord-raven/novel-visualizer';
 import { resolveStatValue } from './Stat';
 import { GLOBAL_STAT_REFERENCE_PREFIX, isValueReference } from './Function';
+import { getLocationName } from './Location';
 
 // A single conditional modifier to an actor's initial stat value; numeric stats are adjusted, while text/location stats are replaced.
 export type ActorStatModifier = {
@@ -926,12 +927,19 @@ const formatActorStatValue = (value: StatValue, stat: Stat, atlas?: { [key: stri
     return Array.isArray(value) ? value.join(', ') : String(value ?? '');
 };
 
-// Used to build actor context for LLM requests. The `options` parameter allows specifying which elements of the actor's information should be included, such as outfit details, description, profile, stats, and lore.
+// Used to build actor context for LLM requests. The `options` parameter selects elements such as location, outfit details, description, profile, stats, and lore.
 export function buildActorContext(actor: Actor, outfitId: string, stage: Stage, options: string[] = ['outfit', 'wardrobe', 'summary', 'description', 'profile', 'stats', 'lore'], skitState: ConditionContext['skitState'] = stage.getSkitConditionState()): PromptBuilder {
     const builder = buildPrompt(actor.displayName || actor.name);
     const currentOutfit = actor.outfits.find(a => a.id === outfitId) ?? actor.outfits[0];
     const wardrobe = actor.outfits.filter(o => o.id !== currentOutfit?.id && o.emotionPack['neutral']);
     const save = stage.getSave();
+
+    if (options.includes('location')) {
+        const destination = resolveActorSchedule(actor, stage.getScheduleContext(save));
+        if (destination !== ACTOR_SCHEDULE_AVAILABLE && destination !== ACTOR_SCHEDULE_UNAVAILABLE) {
+            builder.addBlock('Location', getLocationName(destination, stage));
+        }
+    }
 
     if (options.includes('summary') && actor.summary) {
         builder.addBlock('Summary', actor.summary);

@@ -2559,6 +2559,21 @@ test('actor context retains ordinary stats and conditional LLM visibility', () =
     assert.doesNotMatch(buildActorContext(save.actors.a, '', stage, ['summary']).format(), /Score|Party/);
 });
 
+test('actor context optionally includes the resolved scheduled location', () => {
+    const { stage, save, configuration } = fixture();
+    const actor = save.actors.b;
+    configuration.globalStats.push(stat('destination', 'location', { default: 'place' }));
+    actor.schedule = { [globalStatReference('destination')]: [] };
+    assert.match(buildActorContext(actor, '', stage, ['location']).format(), /<Location>\s*Town\s*<\/Location>/);
+    assert.doesNotMatch(buildActorContext(actor, '', stage).format(), /<Location>/);
+    save.globalStatValues!.destination = '';
+    assert.doesNotMatch(buildActorContext(actor, '', stage, ['location']).format(), /<Location>/);
+    actor.schedule = { place: [], unavailable: [] };
+    assert.doesNotMatch(buildActorContext(actor, '', stage, ['location']).format(), /<Location>/);
+    actor.schedule = {};
+    assert.doesNotMatch(buildActorContext(actor, '', stage, ['location']).format(), /<Location>/);
+});
+
 test('actor stat visibility can depend on the variable actor role', () => {
     const { stage, save, configuration } = fixture();
     save.actors.a.role = 'Ranger';

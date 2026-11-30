@@ -134,6 +134,34 @@ test('variable actor properties gate stat visibility and stat changes during ski
     }
 });
 
+test('guidance includes scheduled locations for available characters but not in present actor context', async () => {
+    const { stage, skit, save } = fixture();
+    skit.guidance = '';
+    save.actors.ally.schedule = { hall: [] };
+    save.actors.ally.outfits = [];
+    save.actors.guest = new Actor({ id: 'guest', name: 'Guest' });
+    save.actors.away = new Actor({ id: 'away', name: 'Away', schedule: { unavailable: [] } });
+    const prompts: string[] = [];
+    stage.generateText = async prompt => {
+        prompts.push(prompt);
+        if (prompts.length === 1) {
+            return '<Reasoning>A meeting</Reasoning><Guidance>Meet in the hall.</Guidance><Participants><Participant>Guest</Participant></Participants>';
+        }
+        return prompts.length === 2
+            ? '<Entry><Speaker>Narrator</Speaker><Message>A meeting begins.</Message></Entry>'
+            : '<Entry><Index>0</Index></Entry>';
+    };
+    await generateSkitScript(skit, stage);
+    const available = prompts[0].match(/<AvailableCharacters>([\s\S]*?)<\/AvailableCharacters>/)?.[1] || '';
+    const present = prompts[0].match(/<ActorsPresent>([\s\S]*?)<\/ActorsPresent>/)?.[1] || '';
+    assert.match(available, /<Ally>[\s\S]*?<Location>\s*Hall\s*<\/Location>[\s\S]*?<\/Ally>/);
+    assert.match(available, /<Guest>/);
+    assert.doesNotMatch(available, /<Guest>[\s\S]*?<Location>/);
+    assert.doesNotMatch(available, /<Away>/);
+    assert.match(present, /<Ally>/);
+    assert.doesNotMatch(present, /<Location>/);
+});
+
 for (const finishFirst of ['speech', 'cues']) {
     test(`speech and cue revision run concurrently and are both awaited (${finishFirst} completes first)`, async () => {
         const { stage, skit, speak } = fixture();
