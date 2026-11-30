@@ -13,7 +13,7 @@ import { evaluateValueExpression } from './content/ValueExpression';
 import { SkitActionValue, StartSkitAction } from './content/Stat';
 import { ALL_DAY_DURATION, CalendarEvent, CalendarEventRecurrence, CalendarEventRecurrenceFrequency, CalendarTimeOfDay, TimeMode, setActiveTimeMode } from "./content/CalendarEvent";
 import { Item, isItemAvailable } from "./content/Item";
-import { BarOrientation, compareControlPriority, ContentDisplayContext, Control, ControlPlacement, controlReference, controlReferenceId, createDefaultCardControls, DEFAULT_CARD_IDS, isBarContentControl, isContentDisplayType, isControlAvailable, isControlReference } from "./content/Control";
+import { BarOrientation, compareControlPriority, ContentDisplayContext, Control, ControlPlacement, controlReference, controlReferenceId, createDefaultCardControls, DEFAULT_CARD_FIELDS, DEFAULT_CARD_IDS, isBarContentControl, isContentDisplayType, isControlAvailable, isControlReference } from "./content/Control";
 import { buildScriptLog, generateContext, generateSkitScript, generateSkitSummary, getCurrentActors, getCurrentLocation, Skit } from "./content/Skit";
 import { createDefaultAtlas, isLocationAvailable, isLocationDisabled, Location } from "./content/Location";
 import { Screen, ListSection, parseContentStatReference, listContentKind, LIST_CONTENT_TYPES } from "./content/Screen";
@@ -143,7 +143,10 @@ export type GameConfiguration = {
     globalStatValues: {[key: string]: StatValue}, // Legacy configuration field; values now belong only to saves.
     statUpdateRules: StatUpdateRule[], // Conditional actions at new-game startup or as in-game time advances
     controls: Control[], // UI controls displayed in map docks, Settings, outcomes, or actor cards.
+    // Missing IDs use legacy built-in defaults; an empty ID uses an unconfigured built-in fallback.
     defaultActorCardId?: string;
+    defaultItemCardId?: string;
+    defaultLocationCardId?: string;
     uiSettings: UiSettings, // Default UI styling for new games
     title: string, // Title of this game
     titleImageUrl: string, // URL of a title image for the game
@@ -290,6 +293,8 @@ export type PortableGameConfiguration = {
     useEvents: boolean;
     controls: Control[];
     defaultActorCardId?: string;
+    defaultItemCardId?: string;
+    defaultLocationCardId?: string;
 };
 
 // Shared by the GameManagementPanel's JSON export/preview and Stage's storage sync so both always agree on shape.
@@ -325,6 +330,8 @@ export const buildPortableGameConfiguration = (input: PortableGameConfiguration)
     useEvents: input.useEvents !== false,
     controls: (input.controls || []).map((control) => new Control(control)),
     defaultActorCardId: input.defaultActorCardId,
+    defaultItemCardId: input.defaultItemCardId,
+    defaultLocationCardId: input.defaultLocationCardId,
 });
 
 const cloneConfiguration = (configuration: GameConfiguration): GameConfiguration => {
@@ -434,6 +441,8 @@ export class Stage extends StageBase<InitStateType, ChatStateType, MessageStateT
             statUpdateRules: [],
             controls: createDefaultCardControls(),
             defaultActorCardId: DEFAULT_CARD_IDS.actor,
+            defaultItemCardId: DEFAULT_CARD_IDS.item,
+            defaultLocationCardId: DEFAULT_CARD_IDS.location,
             uiSettings: cloneUiSettings(DEFAULT_UI_SETTINGS),
             title: 'Agenda VN',
             titleImageUrl: '',
@@ -795,7 +804,11 @@ export class Stage extends StageBase<InitStateType, ChatStateType, MessageStateT
 
     getCardControl(kind: ContentType, cardId?: string, save: SaveType = this.getSave()): Control | undefined {
         const configuration = this.getConfiguration(save);
-        const id = cardId || (kind === 'actor' ? configuration.defaultActorCardId : undefined) || DEFAULT_CARD_IDS[kind];
+        const selectedId = configuration[DEFAULT_CARD_FIELDS[kind]];
+        if (!cardId && selectedId === '') {
+            return createDefaultCardControls().find(candidate => candidate.contentType === kind);
+        }
+        const id = cardId || selectedId || DEFAULT_CARD_IDS[kind];
         const control = configuration.controls.find(candidate => candidate.id === id)
             || createDefaultCardControls().find(candidate => candidate.id === id);
         if (!control || control.type !== 'card' || control.contentType !== kind) {
@@ -3791,6 +3804,8 @@ export class Stage extends StageBase<InitStateType, ChatStateType, MessageStateT
             castActorIds: configuration.castActorIds || [],
             controls: (configuration.controls || []).filter((control) => control.active !== false),
             defaultActorCardId: configuration.defaultActorCardId,
+            defaultItemCardId: configuration.defaultItemCardId,
+            defaultLocationCardId: configuration.defaultLocationCardId,
             slideshowLocationIds: configuration.slideshowLocationIds || [],
             dateMode: configuration.dateMode,
             timeMode: configuration.timeMode,

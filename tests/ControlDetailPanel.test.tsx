@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { act, create } from 'react-test-renderer';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Stage, GameConfiguration } from '../src/Stage';
-import { Control, ControlType, STAT_DISPLAY_TYPES } from '../src/content/Control';
+import { Stage, GameConfiguration, buildPortableGameConfiguration } from '../src/Stage';
+import { Control, ControlType, DEFAULT_CARD_FIELDS, DEFAULT_CARD_IDS, STAT_DISPLAY_TYPES } from '../src/content/Control';
 import { DEFAULT_UI_SETTINGS } from '../src/content/Style';
 import { ControlDetailPanel } from '../src/screens/ControlDetailPanel';
 import { ControlRenderer } from '../src/components/ControlRenderer';
@@ -50,6 +50,93 @@ const renderPanel = (type: ControlType, iconName: string, widthWeight = 1) => {
 const sourceStat = (id: string, type: StatType, value: string | string[] = '') => cloneStat({
     id, name: `Global ${id}`, type, default: value, guidance: '',
     llmSees: { value: true, conditions: [] }, llmMaintained: { value: true, conditions: [] },
+});
+
+for (const kind of ['actor', 'item', 'location'] as const) {
+    test(`${kind} Card defaults can be selected and survive portable configuration`, () => {
+        const card = new Control({ type: 'card', contentType: kind });
+        const other = new Control({ type: 'card', contentType: kind });
+        const stage = createStage(card);
+        const configuration = stage.getConfiguration();
+        configuration.controls.push(other);
+        configuration[DEFAULT_CARD_FIELDS[kind]] = other.id;
+        stage.updateConfiguration = updates => { Object.assign(configuration, updates); };
+        const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+        Object.defineProperty(globalThis, 'window', { configurable: true, value: Object.assign(new EventTarget(), { setTimeout, clearTimeout }) });
+        let renderer: ReturnType<typeof create> | undefined;
+        try {
+            act(() => { renderer = create(<ControlDetailPanel control={card} stage={() => stage} />); });
+            const button = renderer!.root.findAllByType('button').find(node => node.props.children === 'Make Default')!;
+            act(() => button.props.onClick());
+            assert.equal(configuration[DEFAULT_CARD_FIELDS[kind]], card.id);
+            assert.equal(stage.getCardControl(kind)?.id, card.id);
+            assert.equal(stage.getCardControl(kind, other.id)?.id, other.id);
+            assert.equal(buildPortableGameConfiguration(configuration)[DEFAULT_CARD_FIELDS[kind]], card.id);
+            assert.equal(renderer!.root.findAllByType('button').some(node => node.props.children === 'Make Default'), false);
+            assert.ok(renderer!.root.findAllByType('span').some(node => node.props.children === 'Default'));
+        } finally {
+            if (renderer) act(() => renderer?.unmount());
+            if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
+            else Reflect.deleteProperty(globalThis, 'window');
+        }
+    });
+}
+
+test('changing a default Card content type clears its default even if changed back', () => {
+    const card = new Control({ id: DEFAULT_CARD_IDS.actor, type: 'card', contentType: 'actor' });
+    const stage = createStage(card);
+    const configuration = stage.getConfiguration();
+    stage.updateConfiguration = updates => { Object.assign(configuration, updates); };
+    const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: Object.assign(new EventTarget(), { setTimeout, clearTimeout }) });
+    let renderer: ReturnType<typeof create> | undefined;
+    try {
+        act(() => { renderer = create(<ControlDetailPanel control={card} stage={() => stage} />); });
+        const select = renderer!.root.findAllByType('select').find(node =>
+            node.findAllByType('option').some(option => option.props.value === 'location')
+            && node.findAllByType('option').some(option => option.props.value === 'item'))!;
+        act(() => select.props.onChange({ target: { value: 'item' } }));
+        assert.equal(configuration.defaultActorCardId, '');
+        assert.equal(stage.getCardControl('actor')?.contentType, 'actor');
+        assert.notEqual(stage.getCardControl('actor'), configuration.controls[0]);
+        act(() => select.props.onChange({ target: { value: 'actor' } }));
+        assert.equal(configuration.defaultActorCardId, '');
+        assert.notEqual(stage.getCardControl('actor'), configuration.controls[0]);
+        assert.ok(renderer!.root.findAllByType('button').some(node => node.props.children === 'Make Default'));
+    } finally {
+        if (renderer) act(() => renderer?.unmount());
+        if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
+        else Reflect.deleteProperty(globalThis, 'window');
+    }
+});
+
+test('changing control type or deleting a default Card clears its selection', () => {
+    const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: Object.assign(new EventTarget(), { setTimeout, clearTimeout }) });
+    try {
+        for (const action of ['change', 'delete'] as const) {
+            const card = new Control({ type: 'card', contentType: 'item' });
+            const stage = createStage(card);
+            const configuration = stage.getConfiguration();
+            configuration.defaultItemCardId = card.id;
+            stage.updateConfiguration = updates => { Object.assign(configuration, updates); };
+            let renderer!: ReturnType<typeof create>;
+            act(() => { renderer = create(<ControlDetailPanel control={card} stage={() => stage} />); });
+            if (action === 'change') {
+                const select = renderer.root.findAllByType('select').find(node =>
+                    node.findAllByType('option').some(option => option.props.value === 'button'))!;
+                act(() => select.props.onChange({ target: { value: 'button' } }));
+            } else {
+                act(() => renderer.root.findAllByType('button').find(node => node.props.children === 'Delete')!.props.onClick());
+            }
+            assert.equal(configuration.defaultItemCardId, '');
+            assert.equal(stage.getCardControl('item')?.id, DEFAULT_CARD_IDS.item);
+            act(() => renderer.unmount());
+        }
+    } finally {
+        if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
+        else Reflect.deleteProperty(globalThis, 'window');
+    }
 });
 
 test('player-facing string stat editor controls use only a text blank even when sources exist', () => {

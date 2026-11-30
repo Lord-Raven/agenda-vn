@@ -1,7 +1,7 @@
 import { FC, useEffect, useMemo, useRef, useState } from 'react';
-import { Stage } from '../Stage';
-import { BarOrientation, ContentListDisplay, Control, controlReference, ControlType, isBarContentControl, isPopupTitleControl, isContentDisplayType, StatDisplayType } from '../content/Control';
-import { ConditionCollection, ContentType } from '../content/Condition';
+import { GameConfiguration, Stage } from '../Stage';
+import { BarOrientation, ContentListDisplay, Control, controlReference, ControlType, DEFAULT_CARD_FIELDS, DEFAULT_CARD_IDS, isBarContentControl, isPopupTitleControl, isContentDisplayType, StatDisplayType } from '../content/Control';
+import { ConditionCollection, CONTENT_TYPES, ContentType } from '../content/Condition';
 import { isReferenceListDisplayType, isReferenceStatType, resolveReferenceKind, resolveStatOptionPool, sharesOptionPool, StatUpdateAction, cloneStatUpdateAction, ReferenceKind } from '../content/Stat';
 import { parseContentStatReference, SCREEN_TYPE_LABELS } from '../content/Screen';
 import { functionReference, functionReferenceId, functionSignature, globalStatReference, globalStatReferenceId, isFunctionReference, isGlobalStatReference } from '../content/Function';
@@ -172,9 +172,11 @@ export const ControlDetailPanel: FC<ControlDetailPanelProps> = ({ control, stage
     const draftRef = useRef(draft);
     const autoSaveTimeoutRef = useRef<number | null>(null);
     const didMountRef = useRef(false);
+    const [, setDefaultRevision] = useState(0);
 
-    const persistDraft = (nextDraft: ControlDraft) => {
-        const configuredControls = stageInstance.getConfiguration().controls || [];
+    const persistDraft = (nextDraft: ControlDraft, makeDefault = false) => {
+        const configuration = stageInstance.getConfiguration();
+        const configuredControls = configuration.controls || [];
         const persistedControl = new Control({
             ...control,
             name: nextDraft.name,
@@ -219,10 +221,31 @@ export const ControlDetailPanel: FC<ControlDetailPanelProps> = ({ control, stage
             cardControlId: nextDraft.cardControlId,
             contentList: nextDraft.contentList,
         });
+        const defaultUpdates: Partial<GameConfiguration> = {};
+        for (const kind of CONTENT_TYPES) {
+            const field = DEFAULT_CARD_FIELDS[kind];
+            if ((configuration[field] ?? DEFAULT_CARD_IDS[kind]) === control.id
+                && (persistedControl.type !== 'card' || persistedControl.contentType !== kind)) {
+                defaultUpdates[field] = '';
+            }
+        }
+        if (makeDefault && persistedControl.type === 'card' && persistedControl.contentType) {
+            defaultUpdates[DEFAULT_CARD_FIELDS[persistedControl.contentType]] = control.id;
+        }
         stageInstance.updateConfiguration({
             controls: configuredControls.map((candidate) => candidate.id === control.id ? persistedControl : candidate),
+            ...defaultUpdates,
         });
         onUpdate?.();
+    };
+
+    const persistImmediately = (nextDraft: ControlDraft, makeDefault = false) => {
+        if (autoSaveTimeoutRef.current) {
+            clearTimeout(autoSaveTimeoutRef.current);
+            autoSaveTimeoutRef.current = null;
+        }
+        draftRef.current = nextDraft;
+        persistDraft(nextDraft, makeDefault);
     };
 
     useEffect(() => {
@@ -262,9 +285,20 @@ export const ControlDetailPanel: FC<ControlDetailPanelProps> = ({ control, stage
     }, []);
 
     const handleDelete = () => {
-        const configuredControls = stageInstance.getConfiguration().controls || [];
+        if (autoSaveTimeoutRef.current) {
+            clearTimeout(autoSaveTimeoutRef.current);
+            autoSaveTimeoutRef.current = null;
+        }
+        const configuration = stageInstance.getConfiguration();
+        const configuredControls = configuration.controls || [];
+        const defaultUpdates: Partial<GameConfiguration> = {};
+        for (const kind of CONTENT_TYPES) {
+            const field = DEFAULT_CARD_FIELDS[kind];
+            if ((configuration[field] ?? DEFAULT_CARD_IDS[kind]) === control.id) defaultUpdates[field] = '';
+        }
         stageInstance.updateConfiguration({
             controls: configuredControls.filter((candidate) => candidate.id !== control.id),
+            ...defaultUpdates,
         });
         onDelete?.(control.id);
     };
@@ -276,6 +310,8 @@ export const ControlDetailPanel: FC<ControlDetailPanelProps> = ({ control, stage
     const isDragDrop = draft.type === 'dragDropDisplay';
     const isContentBoundDisplay = draft.type === 'statDisplay' && draft.contentType !== undefined;
     const isCard = draft.type === 'card';
+    const isDefaultCard = isCard && draft.contentType
+        && (stageInstance.getConfiguration()[DEFAULT_CARD_FIELDS[draft.contentType]] ?? DEFAULT_CARD_IDS[draft.contentType]) === control.id;
     const isMarker = draft.type === 'marker';
     const conditionProps = {
         globalStats, actorStats, locationStats: updatableLocationStats, itemStats: updatableItemStats,
@@ -314,7 +350,15 @@ export const ControlDetailPanel: FC<ControlDetailPanelProps> = ({ control, stage
                 <Title variant="glow" style={{ fontSize: '24px', margin: 0 }}>
                     Control: {draft.name || '(Unnamed Control)'}
                 </Title>
-                <Button variant="danger" onClick={handleDelete}>Delete</Button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    {isCard && (isDefaultCard
+                        ? <span>Default</span>
+                        : <Button variant="secondary" onClick={() => {
+                            persistImmediately(draft, true);
+                            setDefaultRevision(current => current + 1);
+                        }}>Make Default</Button>)}
+                    <Button variant="danger" onClick={handleDelete}>Delete</Button>
+                </div>
             </div>
 
             <VariableContentContext.Provider value={conditionProps.variableContentType}>
@@ -396,14 +440,16 @@ export const ControlDetailPanel: FC<ControlDetailPanelProps> = ({ control, stage
                                     disabled={draft.type === 'statOutcome'}
                                     onChange={(e) => {
                                         const type = e.target.value as ControlType;
-                                        setDraft((current) => ({
-                                            ...current,
+                                        const nextDraft = {
+                                            ...draft,
                                             type,
                                             statId: '',
                                             displaySource: '',
                                             pickerSource: undefined,
-                                            contentType: type === 'statDisplay' || type === 'dragDropDisplay' ? undefined : current.contentType || 'actor',
-                                        }));
+                                            contentType: type === 'statDisplay' || type === 'dragDropDisplay' ? undefined : draft.contentType || 'actor',
+                                        };
+                                        setDraft(nextDraft);
+                                        if (draft.type === 'card' && type !== 'card') persistImmediately(nextDraft);
                                     }}
                                 >
                                     <option value="button">Button</option>
@@ -448,7 +494,11 @@ export const ControlDetailPanel: FC<ControlDetailPanelProps> = ({ control, stage
                         <h2 style={sectionHeadingStyle}>Card Content</h2>
                         <label style={labelStyle}>Content Type</label>
                         <select style={selectStyle} value={draft.contentType}
-                            onChange={event => setDraft(current => ({ ...current, contentType: event.target.value as ContentType, cardDetails: [] }))}>
+                            onChange={event => {
+                                const nextDraft = { ...draft, contentType: event.target.value as ContentType, cardDetails: [] };
+                                setDraft(nextDraft);
+                                if (nextDraft.contentType !== draft.contentType) persistImmediately(nextDraft);
+                            }}>
                             <option value="actor">Actor</option>
                             <option value="item">Item</option>
                             <option value="location">Location</option>

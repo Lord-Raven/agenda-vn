@@ -191,6 +191,10 @@ export const DEFAULT_CARD_IDS: Record<ContentType, string> = {
     actor: 'default-actor-card', item: 'default-item-card', location: 'default-location-card',
 };
 
+export const DEFAULT_CARD_FIELDS = {
+    actor: 'defaultActorCardId', item: 'defaultItemCardId', location: 'defaultLocationCardId',
+} as const;
+
 export const createDefaultCardControls = (): Control[] => CONTENT_TYPES.map(contentType => new Control({
     id: DEFAULT_CARD_IDS[contentType],
     name: `Default ${contentType[0].toUpperCase()}${contentType.slice(1)} Card`,

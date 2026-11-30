@@ -1171,27 +1171,17 @@ test('cards scale portraits and keep rating badges and grid headers inside narro
     }
 });
 
-test('Game Configuration persists the default hover Actor Card and includes it in portable exports', () => {
+test('Game Configuration exports card defaults without offering the old Actor Card selector', () => {
     const { stage, configuration } = fixture();
-    const card = new Control({ type: 'card', name: 'Custom Hover Card' });
-    configuration.controls = [card];
-    stage.updateConfiguration = updates => { Object.assign(configuration, updates); };
-    const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
-    Object.defineProperty(globalThis, 'window', { configurable: true, value: { setTimeout, clearTimeout } });
-    let renderer: ReactTestRenderer | undefined;
-    try {
-        act(() => { renderer = create(<GameManagementPanel stage={() => stage} />); });
-        const selector = renderer.root.findAllByType(SearchableOptionPicker).find(node => node.props.title === 'Choose default Actor Card')!;
-        act(() => selector.props.onChange(card.id));
-        act(() => renderer!.unmount());
-        renderer = undefined;
-        assert.equal(configuration.defaultActorCardId, card.id);
-        assert.equal(buildPortableGameConfiguration(configuration).defaultActorCardId, card.id);
-    } finally {
-        if (renderer) act(() => renderer?.unmount());
-        if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
-        else Reflect.deleteProperty(globalThis, 'window');
-    }
+    configuration.defaultActorCardId = 'actor-card';
+    configuration.defaultItemCardId = 'item-card';
+    configuration.defaultLocationCardId = 'location-card';
+    const html = renderToStaticMarkup(<GameManagementPanel stage={() => stage} />);
+    assert.doesNotMatch(html, /Default Actor Card|Choose default Actor Card/);
+    const portable = buildPortableGameConfiguration(configuration);
+    assert.equal(portable.defaultActorCardId, 'actor-card');
+    assert.equal(portable.defaultItemCardId, 'item-card');
+    assert.equal(portable.defaultLocationCardId, 'location-card');
 });
 
 test('List entry conditions bind each card and retain OR groups and AND conditions per header', () => {
