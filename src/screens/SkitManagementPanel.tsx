@@ -68,6 +68,12 @@ export const SkitManagementPanel: FC<SkitManagementPanelProps> = ({ stage }) => 
         }
     };
 
+    const updateSelectedGuidance = (guidance: string) => {
+        if (selectedEntry && !selectedEntry.skit.over) {
+            selectedEntry.skit.guidance = guidance;
+        }
+    };
+
     return (
         <div
             style={{
@@ -161,6 +167,7 @@ export const SkitManagementPanel: FC<SkitManagementPanelProps> = ({ stage }) => 
                         entry={selectedEntry}
                         skit={selectedEntry.skit}
                         onSummaryChange={updateSelectedSummary}
+                        onGuidanceChange={updateSelectedGuidance}
                     />
                 )}
             </div>

@@ -13,6 +13,7 @@ interface SkitDetailPanelProps {
     entry: TimelineEntry;
     skit: Skit;
     onSummaryChange: (summary: string) => void;
+    onGuidanceChange: (guidance: string) => void;
 }
 
 const labelStyle: CSSProperties = { color: 'var(--agenda-text-muted)', fontSize: '13px' };
@@ -56,9 +57,10 @@ export const getSkitActorIds = (skit: Skit): string[] => {
     return actorIds;
 };
 
-export const SkitDetailPanel: FC<SkitDetailPanelProps> = ({ stage, entry, skit, onSummaryChange }) => {
+export const SkitDetailPanel: FC<SkitDetailPanelProps> = ({ stage, entry, skit, onSummaryChange, onGuidanceChange }) => {
     const { setTooltip, clearTooltip } = useTooltip();
     const [summary, setSummary] = useState(skit.summary || '');
+    const [guidance, setGuidance] = useState(skit.guidance || '');
     const [confirmGeneration, setConfirmGeneration] = useState(false);
     const [isGenerating, setIsGenerating] = useState(false);
     const [generationError, setGenerationError] = useState('');
@@ -133,6 +135,21 @@ export const SkitDetailPanel: FC<SkitDetailPanelProps> = ({ stage, entry, skit, 
                 <label style={labelStyle}>{actorNames.length === 1 ? 'Actor' : 'Actors'}</label>
                 <div style={readOnlyValueStyle}>{actorNames.length > 0 ? actorNames.join(', ') : 'None'}</div>
             </div>
+            {!skit.over && (
+                <div style={{ display: 'grid', gap: '6px' }}>
+                    <label style={labelStyle} htmlFor="skit-guidance">Guidance</label>
+                    <TextArea
+                        id="skit-guidance"
+                        value={guidance}
+                        onChange={(event) => {
+                            setGuidance(event.target.value);
+                            onGuidanceChange(event.target.value);
+                        }}
+                        rows={4}
+                        style={{ width: '100%', resize: 'vertical' }}
+                    />
+                </div>
+            )}
             <div style={{ display: 'grid', gap: '6px' }}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
                     <label style={labelStyle}>Summary</label>
