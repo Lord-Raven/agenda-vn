@@ -15,6 +15,7 @@ import {
     StructuredFieldDefinition,
 } from "../utils/StructuredResponse.js";
 import { ConditionContext, evaluateConditionCollections, hasVariableContentTarget } from './Condition';
+import { settingsEditorsByStatId } from './Control';
 import { findStatOptionByValue, formatStatOptionValueText, isStatLlmMaintained, isStatLlmSeen, mapReferenceStatValue, normalizeStatValue, resolveAvailableStatOptions, StatType, StatValue } from './Stat';
 
 const getDayDifference = (startDate: string, endDate: string): number => {
@@ -336,8 +337,8 @@ export function generateContext(skit: Skit|undefined, stage: Stage, historyLengt
         .sort((a, b) => a.insertionOrder - b.insertionOrder);
     const agendaContext = formatLoreEntriesAsContext(activeConstantLore, stage, conditionContext);
 
-    const settingControls = (agendaConfig?.controls || []).filter((control) => control.active !== false && control.type === 'settings');
-    const settingsByStatId = new Map(settingControls.map((control) => [control.statId, control]));
+    // Stats edited by Stat Editors inside Settings collections are player-exposed settings.
+    const settingsByStatId = settingsEditorsByStatId(agendaConfig?.controls || []);
 
     // Exposed settings are conscious choices player's made; present them as settings.
     const playerSettingContext = (agendaConfig?.globalStats || []).map((stat) => {

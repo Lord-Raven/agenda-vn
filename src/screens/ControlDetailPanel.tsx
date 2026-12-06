@@ -512,7 +512,7 @@ export const ControlDetailPanel: FC<ControlDetailPanelProps> = ({ control, stage
                     </section>
                 )}
 
-                {draft.type !== 'statOutcome' && draft.type !== 'settings' && (
+                {draft.type !== 'statOutcome' && (
                     <section>
                         <div style={{ ...sectionHeadingStyle, display: 'flex', alignItems: 'center', gap: 8 }}>
                             <h2 style={{ fontSize: 'inherit', margin: 0 }}>Availability</h2>
@@ -691,6 +691,47 @@ export const ControlDetailPanel: FC<ControlDetailPanelProps> = ({ control, stage
                             <SearchableOptionPicker stage={stage} multiple title="Choose title bar controls"
                                 values={draft.titleBarControls} options={titleBarControlOptions}
                                 onChange={value => setDraft(current => ({ ...current, titleBarControls: Array.isArray(value) ? value : [] }))} />
+                        </div>
+                    </section>
+                ) : draft.type === 'settings' ? (
+                    <section>
+                        <h2 style={sectionHeadingStyle}>Settings Collection</h2>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+                            <div>
+                                <div style={fieldHeadingStyle}>
+                                    <label>Label (optional)</label>
+                                    <HelpTip title="Settings collection label">
+                                        Shown as this collection's heading in the Settings screen; leave empty for no heading. {labelHelpText}
+                                    </HelpTip>
+                                </div>
+                                <TextInput fullWidth value={draft.label} placeholder="No heading"
+                                    onChange={(e) => setDraft((current) => ({ ...current, label: e.target.value }))} />
+                            </div>
+                            <div>
+                                <label style={labelStyle}>Label Icon (optional)</label>
+                                <IconPicker stage={stage} value={draft.iconName || undefined} allowClear onChange={(iconName) => setDraft((current) => ({ ...current, iconName: iconName || '' }))} />
+                            </div>
+                            <div>
+                                <label style={labelStyle}>Sub-label</label>
+                                <TextInput fullWidth value={draft.subLabel}
+                                    onChange={event => setDraft(current => ({ ...current, subLabel: event.target.value }))} />
+                            </div>
+                            <div>
+                                <div style={fieldHeadingStyle}>
+                                    <label>Controls</label>
+                                    <HelpTip title="Settings collection controls">
+                                        Buttons, Stat Displays, Stat Editors, Drag and Drops, and Time Controls shown in selection order.
+                                        Each control's availability conditions apply; content-bound displays are never shown.
+                                        Stat Editor changes apply when the player saves, and their descriptions describe the setting to the AI.
+                                    </HelpTip>
+                                </div>
+                                <SearchableOptionPicker stage={stage} multiple title="Choose settings controls"
+                                    values={draft.barControls} options={barControlOptions}
+                                    onChange={value => setDraft(current => ({ ...current, barControls: Array.isArray(value) ? value : [] }))} />
+                                <span style={{ color: 'var(--agenda-text-muted)', fontSize: 12 }}>
+                                    This collection appears in the Settings screen while its availability conditions pass and any listed control is available.
+                                </span>
+                            </div>
                         </div>
                     </section>
                 ) : draft.type === 'button' || isCard || isMarker ? (
@@ -930,7 +971,7 @@ export const ControlDetailPanel: FC<ControlDetailPanelProps> = ({ control, stage
                     </section>
                 ) : (
                     <section>
-                        <h2 style={sectionHeadingStyle}>{draft.type === 'statOutcome' ? 'Stat Outcome' : draft.type === 'statEditor' ? 'Stat Editor' : draft.type === 'settings' ? 'Settings' : 'Stat Display'}</h2>
+                        <h2 style={sectionHeadingStyle}>{draft.type === 'statOutcome' ? 'Stat Outcome' : draft.type === 'statEditor' ? 'Stat Editor' : 'Stat Display'}</h2>
                         {draft.type === 'statOutcome' && (
                             <div style={{ marginBottom: 15 }}>
                                 <label style={labelStyle}>Stat Target</label>
@@ -981,19 +1022,17 @@ export const ControlDetailPanel: FC<ControlDetailPanelProps> = ({ control, stage
                                 )}
                             </div>
                         )}
-                        {draft.type !== 'settings' && (
-                            <div style={{ marginTop: 15 }}>
-                                <div style={fieldHeadingStyle}>
-                                    <label>Label (optional)</label>
-                                    <HelpTip title="Control label">
-                                        {selectedStat?.type === 'icon' ? 'Leave empty to show no label. ' : ''}{labelHelpText}
-                                    </HelpTip>
-                                </div>
-                                <TextInput fullWidth value={draft.label} placeholder={selectedStat?.type === 'icon' ? 'No label' : (selectedStat?.name || 'Use stat name')}
-                                    onChange={(e) => setDraft((current) => ({ ...current, label: e.target.value }))} />
+                        <div style={{ marginTop: 15 }}>
+                            <div style={fieldHeadingStyle}>
+                                <label>Label (optional)</label>
+                                <HelpTip title="Control label">
+                                    {selectedStat?.type === 'icon' ? 'Leave empty to show no label. ' : ''}{labelHelpText}
+                                </HelpTip>
                             </div>
-                        )}
-                        {(draft.type === 'statDisplay' || draft.type === 'statEditor' || draft.type === 'settings') && (
+                            <TextInput fullWidth value={draft.label} placeholder={selectedStat?.type === 'icon' ? 'No label' : (selectedStat?.name || 'Use stat name')}
+                                onChange={(e) => setDraft((current) => ({ ...current, label: e.target.value }))} />
+                        </div>
+                        {(draft.type === 'statDisplay' || draft.type === 'statEditor') && (
                             <div style={{ marginTop: 15 }}>
                                 <label style={labelStyle}>Description</label>
                                 <TextArea
@@ -1005,12 +1044,10 @@ export const ControlDetailPanel: FC<ControlDetailPanelProps> = ({ control, stage
                                 />
                             </div>
                         )}
-                        {draft.type !== 'settings' && (
-                            <div style={{ marginTop: 15 }}>
-                                <label style={labelStyle}>Label Icon (optional)</label>
-                                <IconPicker stage={stage} value={draft.iconName || undefined} allowClear onChange={(iconName) => setDraft((current) => ({ ...current, iconName: iconName || '' }))} />
-                            </div>
-                        )}
+                        <div style={{ marginTop: 15 }}>
+                            <label style={labelStyle}>Label Icon (optional)</label>
+                            <IconPicker stage={stage} value={draft.iconName || undefined} allowClear onChange={(iconName) => setDraft((current) => ({ ...current, iconName: iconName || '' }))} />
+                        </div>
                         {supportsDisplaySettings && selectedStat?.type === 'number' && (
                             <div style={{ marginTop: 15 }}>
                                 <label style={labelStyle}>Display</label>

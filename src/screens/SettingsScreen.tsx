@@ -1,8 +1,8 @@
 import { FC, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { SaveType, Stage } from '../Stage';
-import { findStatOptionByValue, Stat, StatValue, applyUserPlaceholder, isNumericDisplayType, isOptionListStatType, isReferenceDisplayType, isReferenceListDisplayType, normalizeStatValue, resolveAvailableStatOptions } from '../content/Stat';
-import { compareControlPriority, Control } from '../content/Control';
+import { findStatOptionByValue, Stat, StatValue, applyUserPlaceholder, isNumericDisplayType, isOptionListStatType, isReferenceDisplayType, isReferenceListDisplayType, normalizeStatValue, resolveAvailableStatOptions, StatType } from '../content/Stat';
+import { Control, settingsEditorsByStatId } from '../content/Control';
 import { DEFAULT_UI_SETTINGS } from '../content/Style';
 import { GlassPanel, Title, Button, ColorPickerInput, TextArea, TextInput } from '../components/UiComponents';
 import { Close, Forum, Vibration, VoiceChat } from '@mui/icons-material';
@@ -12,6 +12,10 @@ import { StatValueInput } from '../components/StatValueInput';
 import { isValueReference, valuePickerOptions } from '../content/Function';
 import { processLoreText } from '../content/Lore';
 import { renderLoreIcons } from '../components/LoreIconText';
+import { ControlRenderer } from '../components/ControlRenderer';
+import { ListCardDetail } from '../components/ContentCardControl';
+import { resolveIcon } from '../components/StatRating';
+import { PickerAllowedOptionsContext } from '../components/SearchableOptionPicker';
 
 export const DEFAULT_PLAYER_THEME_COLOR = '#66bbee';
 export const DEFAULT_TYPE_OUT_SPEED = 10;
@@ -106,10 +110,8 @@ export const SettingsScreen: FC<SettingsScreenProps> = ({ stage, onCancel, onCon
     });
 
     const [globalStats] = useState<Stat[]>(() => configuration.globalStats || []);
-    const settingsControls = (configuration.controls || [])
-        .filter((control) => control.active !== false && control.type === 'settings' && globalStats.some((stat) => stat.id === control.statId))
-        .sort(compareControlPriority);
-    const settingsStats = settingsControls
+    // Stat Editors inside Settings collections stage their edits locally; they are applied on save.
+    const settingsStats = [...settingsEditorsByStatId(configuration.controls || []).values()]
         .map((control) => globalStats.find((stat) => stat.id === control.statId))
         .filter((stat): stat is Stat => !!stat);
     const [globalStatValues, setGlobalStatValues] = useState<{ [key: string]: StatValue }>(() => {
@@ -134,6 +136,22 @@ export const SettingsScreen: FC<SettingsScreenProps> = ({ stage, onCancel, onCon
         preview.getSave = () => previewSave;
         return preview;
     }, [isNewGame, stageInstance, configuration, globalStatValues]);
+
+    // Available Settings collections with their available member controls. Action controls are omitted
+    // during new game setup, where no playthrough exists yet for their actions to update.
+    const [, setControlRevision] = useState(0);
+    const settingsSections = settingsStage.getVisibleControls('settings')
+        .map((collection) => ({
+            collection,
+            members: settingsStage.getSettingsCollectionControls(collection).filter((member) => {
+                if (isNewGame && (member.type === 'button' || member.type === 'dragDropDisplay')) {
+                    return false;
+                }
+                return (member.type !== 'statEditor' && member.type !== 'statDisplay')
+                    || globalStats.some((stat) => stat.id === member.statId && (stat.name || '').trim());
+            }),
+        }))
+        .filter(({ members }) => members.length > 0);
 
     const [languageSuggestions, setLanguageSuggestions] = useState<string[]>([]);
     const [showLanguageSuggestions, setShowLanguageSuggestions] = useState(false);
@@ -269,6 +287,144 @@ export const SettingsScreen: FC<SettingsScreenProps> = ({ stage, onCancel, onCon
             ...prev,
             [stat.id]: normalized,
         }));
+    };
+
+    // Stat Editors stage their edits locally until the player saves; other members render live.
+    const renderSettingsMember = (member: Control, index: number) => {
+        const memberKey = `${member.id}-${index}`;
+        if (member.type === 'statEditor') {
+            const stat = globalStats.find((candidate) => candidate.id === member.statId);
+            if (!stat) {
+                return null;
+            }
+            const statName = (stat.name || '').trim();
+            const MemberIcon = member.iconName ? resolveIcon(member.iconName, settingsStage) : null;
+            const memberLabel = processLoreText(resolveText(member.label.trim() || statName), settingsStage, undefined, undefined, undefined, { icons: 'token' });
+            const memberDescription = processLoreText(resolveText(member.description), settingsStage, undefined, undefined, undefined, { icons: 'token' }).trim();
+            const selectedValue = normalizeGlobalStatValue(globalStatValues[stat.id], stat);
+            const hasValueSource = stat.type !== 'text' && (stat.type === 'textList' || isValueReference(selectedValue) || valuePickerOptions(configuration, stat.type).length > 0);
+            // "Limit picker options" restricts the editable choices like a bar-mounted Stat Editor.
+            const sourceType: StatType | undefined = stat.type === 'actor' ? 'actorList'
+                : stat.type === 'item' ? 'itemList' : stat.type === 'location' ? 'locationList'
+                    : stat.type === 'option' ? 'optionList'
+                        : isReferenceListDisplayType(stat.type) || stat.type === 'optionList' ? stat.type : undefined;
+            const allowedOptions = member.pickerSource && sourceType
+                ? new Set(settingsStage.resolveValue(member.pickerSource, sourceType) as string[])
+                : undefined;
+            const optionEntries = resolveAvailableStatOptions(stat, selectedValue, { sourceStats: globalStats, globalStatValues })
+                .filter((option) => !allowedOptions || !option.id || allowedOptions.has(option.id));
+            const selectedOptionDescription = stat.type === 'option'
+                ? resolveText(findStatOptionByValue(stat, selectedValue)?.option.description).trim()
+                : '';
+
+            return (
+                <div
+                    key={memberKey}
+                    style={{
+                        flex: '1 1 100%',
+                        padding: '12px',
+                        borderRadius: '8px',
+                        background: 'color-mix(in srgb, var(--agenda-panel-surface) 86%, transparent)',
+                        border: '2px solid var(--agenda-panel-border)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '8px',
+                    }}
+                >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--agenda-text-primary)', fontSize: '14px', fontWeight: 700 }}>
+                        {MemberIcon && <MemberIcon style={{ fontSize: 16, color: 'var(--agenda-highlight)' }} />}
+                        <span>{renderLoreIcons(memberLabel, settingsStage)}</span>
+                    </div>
+                    {!!memberDescription && (
+                        <div style={{ color: 'color-mix(in srgb, var(--agenda-text-muted) 80%, transparent)', fontSize: '13px' }}>
+                            {renderLoreIcons(memberDescription, settingsStage)}
+                        </div>
+                    )}
+
+                    <PickerAllowedOptionsContext.Provider value={allowedOptions}>
+                    {hasValueSource ? <StatValueInput stat={stat} value={selectedValue} onChange={value => handleGlobalStatValueChange(stat, value)}
+                        stage={settingsStage} actors={Object.values(settingsStage.getSave().actors)} items={settingsStage.getSave().inventory} locations={Object.values(settingsStage.getSave().atlas)}
+                        optionContext={{ sourceStats: globalStats, globalStatValues }} /> : <>
+                    {stat.type === 'option' && optionEntries.length > 0 && (
+                        <select
+                            className="input-base"
+                            value={typeof selectedValue === 'string' ? selectedValue : ''}
+                            onChange={(e) => handleGlobalStatValueChange(stat, e.target.value)}
+                            style={{ fontSize: '13px' }}
+                        >
+                            {optionEntries.map((option) => (
+                                <option key={option.id} value={option.id}>
+                                    {option.name}
+                                </option>
+                            ))}
+                        </select>
+                    )}
+
+                    {!!selectedOptionDescription && (
+                        <div style={{ color: 'color-mix(in srgb, var(--agenda-text-primary) 72%, transparent)', fontSize: '12px', fontStyle: 'italic' }}>
+                            {selectedOptionDescription}
+                        </div>
+                    )}
+
+                    {stat.type === 'option' && optionEntries.length === 0 && (
+                        <div style={{ color: 'color-mix(in srgb, var(--agenda-text-primary) 72%, transparent)', fontSize: '12px' }}>
+                            No options configured for this setting.
+                        </div>
+                    )}
+
+                    {(isReferenceDisplayType(stat.type) || isReferenceListDisplayType(stat.type) || isOptionListStatType(stat.type) || stat.type === 'icon') && (
+                        <StatValueInput
+                            stat={stat}
+                            value={selectedValue}
+                            onChange={(value) => handleGlobalStatValueChange(stat, value)}
+                            actors={Object.values(stageInstance.getSave().actors || {}).filter((actor) => actor.active !== false)}
+                            items={(stageInstance.getSave().inventory || []).filter((item) => item.active !== false)}
+                            locations={Object.values(stageInstance.getSave().atlas || {}).filter((location) => location.active !== false)}
+                            stage={stage}
+                        />
+                    )}
+
+                    {stat.type === 'text' && (
+                        <TextArea
+                            value={typeof selectedValue === 'string' ? selectedValue : ''}
+                            onChange={(e) => handleGlobalStatValueChange(stat, e.target.value)}
+                            rows={2}
+                            style={{ width: '100%', resize: 'vertical', fontSize: '13px' }}
+                        />
+                    )}
+
+                    {isNumericDisplayType(stat.type) && (
+                        <>
+                            <TextInput
+                                fullWidth
+                                type="number"
+                                value={String(selectedValue)}
+                                onChange={(e) => handleGlobalStatValueChange(stat, Number(e.target.value) || 0)}
+                                style={{ fontSize: '13px' }}
+                            />
+                            {(typeof stat.min === 'number' || typeof stat.max === 'number') && (
+                                <div style={{ color: 'color-mix(in srgb, var(--agenda-text-primary) 72%, transparent)', fontSize: '12px' }}>
+                                    Range: {typeof stat.min === 'number' ? stat.min : '-inf'} to {typeof stat.max === 'number' ? stat.max : '+inf'}
+                                </div>
+                            )}
+                        </>
+                    )}
+                    </>}
+                    </PickerAllowedOptionsContext.Provider>
+                </div>
+            );
+        }
+        if (member.type === 'dragDropDisplay') {
+            const detail = settingsStage.resolveGlobalDragDropDisplay(member);
+            return detail ? (
+                <ListCardDetail key={memberKey} detail={detail} stage={settingsStage} isVerticalLayout={false}
+                    onChange={() => setControlRevision((current) => current + 1)} />
+            ) : null;
+        }
+        return (
+            <ControlRenderer key={memberKey} control={member} stage={() => settingsStage}
+                onActivate={() => setControlRevision((current) => current + 1)} />
+        );
     };
 
     return (
@@ -494,7 +650,7 @@ export const SettingsScreen: FC<SettingsScreenProps> = ({ stage, onCancel, onCon
                                 />
                             </div>
 
-                            {settingsControls.length > 0 && (
+                            {settingsSections.length > 0 && (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                                     <label
                                         style={{
@@ -508,25 +664,14 @@ export const SettingsScreen: FC<SettingsScreenProps> = ({ stage, onCancel, onCon
                                         Player Settings
                                     </label>
 
-                                    {settingsControls
-                                        .map((control) => {
-                                        const stat = globalStats.find((candidate) => candidate.id === control.statId);
-                                        if (!stat) {
-                                            return null;
-                                        }
-                                        const statName = (stat.name || '').trim();
-                                        const controlLabel = processLoreText(resolveText(control.label.trim() || statName), settingsStage, undefined, undefined, undefined, { icons: 'token' });
-                                        const controlDescription = processLoreText(resolveText(control.description), settingsStage, undefined, undefined, undefined, { icons: 'token' }).trim();
-                                        const selectedValue = normalizeGlobalStatValue(globalStatValues[stat.id], stat);
-                                        const hasValueSource = stat.type !== 'text' && (stat.type === 'textList' || isValueReference(selectedValue) || valuePickerOptions(configuration, stat.type).length > 0);
-                                        const optionEntries = resolveAvailableStatOptions(stat, selectedValue, { sourceStats: globalStats, globalStatValues });
-                                        const selectedOptionDescription = stat.type === 'option'
-                                            ? resolveText(findStatOptionByValue(stat, selectedValue)?.option.description).trim()
-                                            : '';
+                                    {settingsSections.map(({ collection, members }) => {
+                                        const CollectionIcon = collection.iconName ? resolveIcon(collection.iconName, settingsStage) : null;
+                                        const collectionLabel = processLoreText(resolveText(collection.label), settingsStage, undefined, undefined, undefined, { icons: 'token' }).trim();
+                                        const collectionSubLabel = processLoreText(resolveText(collection.subLabel), settingsStage, undefined, undefined, undefined, { icons: 'token' }).trim();
 
                                         return (
                                             <div
-                                                key={control.id}
+                                                key={collection.id}
                                                 style={{
                                                     padding: '12px',
                                                     borderRadius: '8px',
@@ -537,83 +682,20 @@ export const SettingsScreen: FC<SettingsScreenProps> = ({ stage, onCancel, onCon
                                                     gap: '8px',
                                                 }}
                                             >
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--agenda-text-primary)', fontSize: '14px', fontWeight: 700 }}>
-                                                    <span>{renderLoreIcons(controlLabel, settingsStage)}</span>
-                                                </div>
-                                                {!!controlDescription && (
+                                                {(CollectionIcon || !!collectionLabel) && (
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--agenda-text-primary)', fontSize: '15px', fontWeight: 700 }}>
+                                                        {CollectionIcon && <CollectionIcon style={{ fontSize: 18, color: 'var(--agenda-highlight)' }} />}
+                                                        {!!collectionLabel && <span>{renderLoreIcons(collectionLabel, settingsStage)}</span>}
+                                                    </div>
+                                                )}
+                                                {!!collectionSubLabel && (
                                                     <div style={{ color: 'color-mix(in srgb, var(--agenda-text-muted) 80%, transparent)', fontSize: '13px' }}>
-                                                        {renderLoreIcons(controlDescription, settingsStage)}
+                                                        {renderLoreIcons(collectionSubLabel, settingsStage)}
                                                     </div>
                                                 )}
-
-                                                {hasValueSource ? <StatValueInput stat={stat} value={selectedValue} onChange={value => handleGlobalStatValueChange(stat, value)}
-                                                    stage={settingsStage} actors={Object.values(settingsStage.getSave().actors)} items={settingsStage.getSave().inventory} locations={Object.values(settingsStage.getSave().atlas)}
-                                                    optionContext={{ sourceStats: globalStats, globalStatValues }} /> : <>
-                                                {stat.type === 'option' && optionEntries.length > 0 && (
-                                                    <select
-                                                        className="input-base"
-                                                        value={typeof selectedValue === 'string' ? selectedValue : ''}
-                                                        onChange={(e) => handleGlobalStatValueChange(stat, e.target.value)}
-                                                        style={{ fontSize: '13px' }}
-                                                    >
-                                                        {optionEntries.map((option) => (
-                                                            <option key={option.id} value={option.id}>
-                                                                {option.name}
-                                                            </option>
-                                                        ))}
-                                                    </select>
-                                                )}
-
-                                                {!!selectedOptionDescription && (
-                                                    <div style={{ color: 'color-mix(in srgb, var(--agenda-text-primary) 72%, transparent)', fontSize: '12px', fontStyle: 'italic' }}>
-                                                        {selectedOptionDescription}
-                                                    </div>
-                                                )}
-
-                                                {stat.type === 'option' && optionEntries.length === 0 && (
-                                                    <div style={{ color: 'color-mix(in srgb, var(--agenda-text-primary) 72%, transparent)', fontSize: '12px' }}>
-                                                        No options configured for this setting.
-                                                    </div>
-                                                )}
-
-                                                {(isReferenceDisplayType(stat.type) || isReferenceListDisplayType(stat.type) || isOptionListStatType(stat.type) || stat.type === 'icon') && (
-                                                    <StatValueInput
-                                                        stat={stat}
-                                                        value={selectedValue}
-                                                        onChange={(value) => handleGlobalStatValueChange(stat, value)}
-                                                        actors={Object.values(stageInstance.getSave().actors || {}).filter((actor) => actor.active !== false)}
-                                                        items={(stageInstance.getSave().inventory || []).filter((item) => item.active !== false)}
-                                                        locations={Object.values(stageInstance.getSave().atlas || {}).filter((location) => location.active !== false)}
-                                                        stage={stage}
-                                                    />
-                                                )}
-
-                                                {stat.type === 'text' && (
-                                                    <TextArea
-                                                        value={typeof selectedValue === 'string' ? selectedValue : ''}
-                                                        onChange={(e) => handleGlobalStatValueChange(stat, e.target.value)}
-                                                        rows={2}
-                                                        style={{ width: '100%', resize: 'vertical', fontSize: '13px' }}
-                                                    />
-                                                )}
-
-                                                {isNumericDisplayType(stat.type) && (
-                                                    <>
-                                                        <TextInput
-                                                            fullWidth
-                                                            type="number"
-                                                            value={String(selectedValue)}
-                                                            onChange={(e) => handleGlobalStatValueChange(stat, Number(e.target.value) || 0)}
-                                                            style={{ fontSize: '13px' }}
-                                                        />
-                                                        {(typeof stat.min === 'number' || typeof stat.max === 'number') && (
-                                                            <div style={{ color: 'color-mix(in srgb, var(--agenda-text-primary) 72%, transparent)', fontSize: '12px' }}>
-                                                                Range: {typeof stat.min === 'number' ? stat.min : '-inf'} to {typeof stat.max === 'number' ? stat.max : '+inf'}
-                                                            </div>
-                                                        )}
-                                                    </>
-                                                )}
-                                                </>}
+                                                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'stretch', gap: '8px' }}>
+                                                    {members.map(renderSettingsMember)}
+                                                </div>
                                             </div>
                                         );
                                     })}

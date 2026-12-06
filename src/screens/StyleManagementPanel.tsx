@@ -11,6 +11,7 @@ import {
     UI_SETTINGS_GENERATION_FIELDS,
 } from '../content/Style';
 import { formatLoreEntriesAsContext, selectConstantLoreEntries } from '../content/Lore';
+import { settingsEditorsByStatId } from '../content/Control';
 import { findStatOptionByValue, formatStatOptionValueText, resolveStatText } from '../content/Stat';
 import { parseStructuredResponse } from '../utils/StructuredResponse.js';
 import { AlphaColorPickerInput, buildHexColorSwatches, Button, ColorPickerInput, GlassPanel, TextInput, Title } from '../components/UiComponents';
@@ -120,16 +121,15 @@ export const StyleManagementPanel: FC<StyleManagementPanelProps> = ({ stage }) =
             const loreContext = { ...save, actors: Object.fromEntries(activeActors.map(actor => [actor.id, actor])), globalStats: configuration.globalStats, actorStats: configuration.actorStats, locationStats: configuration.locationStats, itemStats: configuration.itemStats };
             const contextText = formatLoreEntriesAsContext(selectConstantLoreEntries(configuration.lorebook || [], loreContext), stageInstance, loreContext) || 'None provided.';
 
-            const selectedSettingContext = (configuration.globalStats || []).map((stat) => {
+            const selectedSettingContext = (() => {
+                const settingsEditors = settingsEditorsByStatId(configuration.controls || []);
+                return (configuration.globalStats || []).map((stat) => {
                 const statName = (stat.name || '').trim();
                 if (!statName) {
                     return '';
                 }
 
-                const settingDescription = resolveStatText(
-                    (configuration.controls || []).find((control) => control.type === 'settings' && control.statId === stat.id)?.description,
-                    stageInstance,
-                ).trim();
+                const settingDescription = resolveStatText(settingsEditors.get(stat.id)?.description, stageInstance).trim();
                 const selectedValue = stat.default;
                 const selectedOption = stat.type === 'option' ? findStatOptionByValue(stat, selectedValue) : undefined;
                 const valueText = formatStatOptionValueText(stat, selectedValue) || (Array.isArray(selectedValue) ? selectedValue.join(', ') : typeof selectedValue === 'number' ? String(selectedValue) : String(selectedValue || ''));
@@ -150,6 +150,7 @@ export const StyleManagementPanel: FC<StyleManagementPanelProps> = ({ stage }) =
                     settingDescription,
                 ].filter(Boolean).join('\n');
             }).filter(Boolean).join('\n\n') || 'None selected.';
+            })();
 
             const actorContext = activeActors.slice(0, 12).map((actor) =>
                 `${actor.name}: ${actor.profile || actor.description || 'No profile available.'}`,

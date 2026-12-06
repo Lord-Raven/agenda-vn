@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { act, create } from 'react-test-renderer';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Stage, GameConfiguration, buildPortableGameConfiguration } from '../src/Stage';
-import { Control, ControlType, DEFAULT_CARD_FIELDS, DEFAULT_CARD_IDS, STAT_DISPLAY_TYPES } from '../src/content/Control';
+import { Control, ControlType, controlReference, DEFAULT_CARD_FIELDS, DEFAULT_CARD_IDS, STAT_DISPLAY_TYPES } from '../src/content/Control';
 import { DEFAULT_UI_SETTINGS } from '../src/content/Style';
 import { ControlDetailPanel } from '../src/screens/ControlDetailPanel';
 import { ControlRenderer } from '../src/components/ControlRenderer';
@@ -489,13 +489,25 @@ for (const kind of ['actor', 'item', 'location'] as const) {
     }
 }
 
-test('settings controls use the Settings placement and own a description', () => {
-    const control = new Control({ type: 'settings', placement: 'top', description: 'Player-facing guidance' });
+test('settings controls use the Settings placement and compose standalone controls', () => {
+    const member = new Control({ type: 'statEditor', name: 'Volume Editor', statId: 'score' });
+    const control = new Control({
+        type: 'settings', placement: 'top', label: 'Preferences', subLabel: 'Player choices',
+        barControls: [controlReference(member.id)],
+    });
     assert.equal(control.placement, 'settings');
+    assert.deepEqual(control.barControls, [controlReference(member.id)]);
 
-    const html = renderToStaticMarkup(<ControlDetailPanel control={control} stage={() => createStage(control)} />);
-    assert.match(html, /Description/);
-    assert.doesNotMatch(html, /Width Weight|Label Icon/);
+    const stage = createStage(control);
+    stage.getConfiguration().controls.push(member);
+    const html = renderToStaticMarkup(<ControlDetailPanel control={control} stage={() => stage} />);
+    assert.match(html, /Settings Collection/);
+    assert.match(html, /Label Icon \(optional\)/);
+    assert.match(html, /Sub-label/);
+    assert.match(html, /value="Player choices"/);
+    assert.match(html, /Availability/);
+    assert.match(html, /Volume Editor/);
+    assert.doesNotMatch(html, /Global Stat|Width Weight/);
 });
 
 for (const outcomeStatTarget of ['global', 'actor'] as const) {
@@ -539,15 +551,13 @@ for (const outcomeStatTarget of ['global', 'actor'] as const) {
     });
 }
 
-for (const type of ['statEditor', 'settings'] as const) {
-    test(`${type} does not expose read-only display settings`, () => {
-        const control = new Control({ type, statId: 'score' });
-        const stage = createStage(control);
-        stage.getConfiguration().globalStats = [sourceStat('score', 'number')];
-        const html = renderToStaticMarkup(<ControlDetailPanel control={control} stage={() => stage} />);
-        assert.doesNotMatch(html, /<label[^>]*>Display<\/label>|Rating Icon|Display Color/);
-    });
-}
+test('statEditor does not expose read-only display settings', () => {
+    const control = new Control({ type: 'statEditor', statId: 'score' });
+    const stage = createStage(control);
+    stage.getConfiguration().globalStats = [sourceStat('score', 'number')];
+    const html = renderToStaticMarkup(<ControlDetailPanel control={control} stage={() => stage} />);
+    assert.doesNotMatch(html, /<label[^>]*>Display<\/label>|Rating Icon|Display Color/);
+});
 
 for (const type of ['button', 'statDisplay', 'statEditor', 'card', 'statOutcome'] satisfies ControlType[]) {
     test(`${type} exposes width weight only for top/bottom controls`, () => {

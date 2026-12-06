@@ -5,12 +5,14 @@ import type { FunctionVariableBindings } from './Function';
 
 // Settings controls render in SettingsScreen.
 // Pop-ups overlay gameplay; only the first available control in priority order is displayed.
-// Standalone controls render only when referenced by a Bar, Card, or Pop-up.
+// Standalone controls render only when referenced by a Bar, Card, Pop-up, or Settings collection.
 export type ControlPlacement = 'bar' | 'outcome' | 'settings' | 'popup' | 'standalone';
 export type BarOrientation = 'top' | 'bottom';
 
 // 'button' runs outcomes; 'statDisplay'/'statEditor' show/edit a global stat.
-// 'settings' exposes a global stat as a player-editable setting.
+// 'settings' groups standalone controls (referenced via barControls) under an optional
+// label/icon and sub-label in the Settings screen while its availability conditions pass;
+// each listed control also applies its own availability.
 // A statDisplay with a contentType shows a content stat or function value on matching cards or bars;
 // without a contentType it displays its selected global stat.
 // 'dragDropDisplay' uses the same sources, restricted to content values. On Drag actions enable dragging;
@@ -31,6 +33,7 @@ export const CONTROL_TYPES: ControlType[] = ['button', 'statDisplay', 'statEdito
 
 export const isPopupTitleControl = (control: Control): boolean =>
     control.placement === 'standalone' && (control.type === 'button' || (control.type === 'statDisplay' && control.contentType === undefined) || control.type === 'statEditor');
+// Also gates Settings collection members, which share the Bar eligibility rules.
 export const isBarContentControl = (control: Control): boolean =>
     control.placement === 'standalone' && (control.type === 'button' || control.type === 'time'
         || control.type === 'statDisplay' || control.type === 'statEditor' || control.type === 'dragDropDisplay');
@@ -55,6 +58,25 @@ export const isControlAvailable = (control: Control, context: ConditionContext):
 export const compareControlPriority = (left: Control, right: Control): number =>
     (left.priority ?? 0) - (right.priority ?? 0);
 
+// Maps each global stat edited by a Stat Editor inside an active Settings collection to that editor,
+// whose description provides the player-facing guidance surfaced in LLM context.
+export const settingsEditorsByStatId = (controls: Control[]): Map<string, Control> => {
+    const controlsById = new Map(controls.map((control) => [control.id, control]));
+    const editors = new Map<string, Control>();
+    for (const collection of controls) {
+        if (collection.active === false || collection.type !== 'settings') {
+            continue;
+        }
+        for (const reference of collection.barControls) {
+            const member = controlsById.get(controlReferenceId(reference));
+            if (member && member.active !== false && member.type === 'statEditor' && member.statId && !editors.has(member.statId)) {
+                editors.set(member.statId, member);
+            }
+        }
+    }
+    return editors;
+};
+
 export class Control {
     id: string = ''; // UUID
     active: boolean = true;
@@ -64,7 +86,7 @@ export class Control {
     placement: ControlPlacement = 'standalone';
     type: ControlType = 'button';
     barOrientation: BarOrientation = 'top';
-    barControls: string[] = [];
+    barControls: string[] = []; // Member control references for Bars and Settings collections.
     barContent?: { kind: ContentType; id: string };
     availabilityConditions: ConditionCollection[] = []; // Any collection may pass; all conditions within a collection must pass.
     visibilityConditions: ConditionCollection[] = []; // Cards only; unavailable visible cards remain disabled.

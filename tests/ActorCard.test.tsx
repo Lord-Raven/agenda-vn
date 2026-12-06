@@ -102,8 +102,10 @@ test('actor-card controls substitute tags with the displayed actor as char', () 
 test('settings and outcome controls substitute labels and settings descriptions', () => {
     const { configuration, stage } = fixture();
     configuration.globalStats = [makeStat('Gold', { default: 3 })];
+    const editor = new Control({ type: 'statEditor', statId: 'Gold', label: 'Setting {{Gold}}', description: '{{user}} has {{Gold}}' });
     configuration.controls = [
-        new Control({ type: 'settings', statId: 'Gold', label: 'Setting {{Gold}}', description: '{{user}} has {{Gold}}' }),
+        new Control({ type: 'settings', barControls: [controlReference(editor.id)] }),
+        editor,
         new Control({ type: 'statOutcome', statId: 'Gold', label: 'Result {{Gold}}' }),
         new Control({ type: 'statOutcome', outcomeStatTarget: 'actor', statId: 'Health', label: '{{char}} health {{char:Health}}' }),
     ];
@@ -119,9 +121,36 @@ test('settings and outcome controls substitute labels and settings descriptions'
     assert.match(outcomeHtml, /Alice health 7/);
 });
 
+test('settings collections render headers and non-editor members while hiding unavailable collections', () => {
+    const { configuration, save, stage } = fixture();
+    configuration.globalStats = [makeStat('Gold', { default: 3 })];
+    save.globalStatValues = { Gold: 5 };
+    const display = new Control({ type: 'statDisplay', statId: 'Gold', label: 'Gold Display' });
+    const button = new Control({ type: 'button', label: 'Reset Gold' });
+    const hiddenEditor = new Control({ type: 'statEditor', statId: 'Gold', label: 'Hidden Editor' });
+    configuration.controls = [
+        new Control({
+            type: 'settings', label: 'Economy {{Gold}}', subLabel: 'Shared gold options',
+            barControls: [controlReference(display.id), controlReference(button.id)],
+        }),
+        new Control({
+            type: 'settings', label: 'Hidden Section', barControls: [controlReference(hiddenEditor.id)],
+            availabilityConditions: [[{ type: 'globalStat', statId: 'Gold', comparison: 'equals', value: 999 }]],
+        }),
+        display, button, hiddenEditor,
+    ];
+    const html = renderToStaticMarkup(<TooltipProvider><SettingsScreen stage={() => stage} onCancel={() => {}} onConfirm={() => {}} setScreenType={() => {}} /></TooltipProvider>);
+    assert.match(html, /Economy 5/);
+    assert.match(html, /Shared gold options/);
+    assert.match(html, /Gold Display/);
+    assert.match(html, /Reset Gold/);
+    assert.doesNotMatch(html, /Hidden Section|Hidden Editor/);
+});
+
 test('string settings use only a text blank with literals or references in existing and new games', () => {
     const { configuration, save, stage } = fixture();
-    configuration.controls = [new Control({ type: 'settings', statId: 'Text' })];
+    const editor = new Control({ type: 'statEditor', statId: 'Text' });
+    configuration.controls = [new Control({ type: 'settings', barControls: [controlReference(editor.id)] }), editor];
     configuration.functions = [{ id: 'greeting', name: 'Greeting', description: '', returnType: 'text', script: 'return "Hi";' }];
     for (const value of ['hello', functionReference('greeting')]) {
         configuration.globalStats = [makeStat('Text', { type: 'text', default: value })];

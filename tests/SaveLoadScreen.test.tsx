@@ -6,7 +6,7 @@ import { act, create } from 'react-test-renderer';
 import { buildPortableGameConfiguration, GameConfiguration, SaveType, Stage } from '../src/Stage';
 import { Actor } from '../src/content/Actor';
 import { CalendarEvent, getActiveTimeMode } from '../src/content/CalendarEvent';
-import { Control } from '../src/content/Control';
+import { Control, controlReference } from '../src/content/Control';
 import { Item } from '../src/content/Item';
 import { Location } from '../src/content/Location';
 import { Screen as GameMap, createListSection } from '../src/content/Screen';
@@ -367,7 +367,10 @@ test('snapshots survive JSON reload, and menu and new-game settings use the late
     assert.match(html, /New title/);
     assert.doesNotMatch(html, /Old title/);
     assert.equal(stage.getConfiguration().title, 'Old title');
-    stage.getPublishedConfiguration().controls = [new Control({ id: 'new-setting', type: 'settings', statId: 'new-stat' })];
+    stage.getPublishedConfiguration().controls = [
+        new Control({ id: 'new-setting-editor', type: 'statEditor', statId: 'new-stat' }),
+        new Control({ id: 'new-setting', type: 'settings', barControls: [controlReference('new-setting-editor')] }),
+    ];
     stage.getPublishedConfiguration().functions.push({
         id: 'label', name: 'Published label', description: '', script: 'return "Latest setting label";', returnType: 'text',
     });
@@ -389,7 +392,8 @@ for (const isOwner of [false, true]) {
             defaultValueRules: [{ id: `default:${id}`, value: 'Morient Express', conditions: [] }],
         });
         configuration.globalStats = [train];
-        configuration.controls = [new Control({ type: 'settings', statId: id })];
+        const trainEditor = new Control({ type: 'statEditor', statId: id });
+        configuration.controls = [new Control({ type: 'settings', barControls: [controlReference(trainEditor.id)] }), trainEditor];
         configuration.globalStatValues = { [id]: staleValue };
         source.configuration = JSON.parse(JSON.stringify(configuration));
         source.globalStatValues = { [id]: 'Zomboni' };
