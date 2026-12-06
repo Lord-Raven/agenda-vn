@@ -379,9 +379,11 @@ export const SkitScreen: FC<SkitScreenProps> = ({ stage, setScreenType, isVertic
                             return getEmotionImage(actor, emotion, stage(), outfitId);
                         }}
                         getActorFilter={(actor, _script, index) => {
+                            const outfitId = getActorOutfitsAtIndex(_script, index, stage().getSave().actors)[actor.id] || actor.outfitId;
+                            const outfit = getOutfitById(actor, outfitId);
                             return {
-                                filter: undefined,
-                                filterColor: undefined,
+                                filter: outfit?.filter,
+                                filterColor: outfit?.filterColor,
                             };
                         }}
                         getActorScaleOffset={(actor, _script, index) => {

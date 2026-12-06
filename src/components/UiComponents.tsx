@@ -1012,6 +1012,7 @@ interface ColorPickerInputProps {
 	swatches?: readonly string[];
 	fallbackColor?: string;
 	popoverTitle?: string;
+	disabled?: boolean;
 	inputStyle?: React.CSSProperties;
 	containerStyle?: React.CSSProperties;
 	swatchButtonStyle?: React.CSSProperties;
@@ -1164,6 +1165,7 @@ export const ColorPickerInput: FC<ColorPickerInputProps> = ({
 	swatches = DEFAULT_COLOR_SWATCHES,
 	fallbackColor = '#8ab0cc',
 	popoverTitle = 'Choose color',
+	disabled = false,
 	inputStyle,
 	containerStyle,
 	swatchButtonStyle,
@@ -1181,20 +1183,23 @@ export const ColorPickerInput: FC<ColorPickerInputProps> = ({
 					value={value}
 					onChange={(e) => onChange(e.target.value)}
 					placeholder={placeholder}
-					style={{ flex: 1, ...inputStyle }}
+					disabled={disabled}
+					style={{ flex: 1, ...(disabled ? { opacity: 0.5, cursor: 'not-allowed' } : {}), ...inputStyle }}
 				/>
 				<button
 					type="button"
 					onClick={(event) => setAnchorEl(event.currentTarget)}
 					aria-label="Open color picker"
 					title="Open color picker"
+					disabled={disabled}
 					style={{
 						width: '50px',
 						height: '38px',
 						backgroundColor: previewColor,
 						border: '2px solid var(--agenda-line-strong)',
 						borderRadius: '5px',
-						cursor: 'pointer',
+						cursor: disabled ? 'not-allowed' : 'pointer',
+						opacity: disabled ? 0.5 : 1,
 						padding: 0,
 						...swatchButtonStyle,
 					}}

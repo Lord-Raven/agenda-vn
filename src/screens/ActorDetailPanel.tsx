@@ -4,7 +4,7 @@ import { Dialog, DialogTitle, DialogContent, CircularProgress } from '@mui/mater
 import { Stage } from '../Stage';
 import { isListStatType, isNumericDisplayType, isReferenceDisplayType, isTextDisplayType, Stat, StatValue, normalizeStatValue, resolveAvailableStatOptions, resolveStatDefault } from '../content/Stat';
 import { v4 as generateUuid } from 'uuid';
-import { Actor, ActorSchedule, ActorStatInitial, ActorStatModifier, distillActor, generateBaseActorImage, generateEmotionImage, generateOutfitEmotionPrompt, Outfit, getLinkedActorLore, resolveInitialActorStatValue, supplementActorLoreTriggers, updateActorLore, upsertActorLoreEntry } from '../content/Actor';
+import { Actor, ActorSchedule, ActorStatInitial, ActorStatModifier, distillActor, generateBaseActorImage, generateEmotionImage, generateOutfitEmotionPrompt, Outfit, OutfitFilter, getLinkedActorLore, resolveInitialActorStatValue, supplementActorLoreTriggers, updateActorLore, upsertActorLoreEntry } from '../content/Actor';
 import { ACTOR_VOICES, ACTOR_VOICE_GENDER_LABELS, ActorVoice, formatActorVoiceLabel, getActorVoice, getActorVoiceVolume, normalizeVoiceModulation, VoiceModulation } from '@lord-raven/novel-visualizer';
 import type { NovelVoiceModulation } from '@lord-raven/novel-visualizer';
 import { playVoiceAudio, VoiceAudioPlayback } from '@lord-raven/novel-visualizer';
@@ -821,6 +821,24 @@ export const ActorDetailPanel: FC<ActorDetailPanelProps> = ({ actor, stage, isCr
         )));
     };
 
+    const handleOutfitFilterChange = (filter: OutfitFilter | '') => {
+        if (!selectedOutfitId) return;
+        setEditedOutfits((prev) => prev.map((outfit) => (
+            outfit.id === selectedOutfitId
+                ? { ...outfit, filter: filter || undefined }
+                : outfit
+        )));
+    };
+
+    const handleOutfitFilterColorChange = (filterColor: string) => {
+        if (!selectedOutfitId) return;
+        setEditedOutfits((prev) => prev.map((outfit) => (
+            outfit.id === selectedOutfitId
+                ? { ...outfit, filterColor: filterColor || undefined }
+                : outfit
+        )));
+    };
+
     const handleActorStatValueChange = (stat: Stat, value: StatValue) => {
         if (stat.type === 'boolean') {
             setEditedStatMap((prev) => ({
@@ -1101,6 +1119,8 @@ export const ActorDetailPanel: FC<ActorDetailPanelProps> = ({ actor, stage, isCr
             id: outfit.name,
             name: outfit.name,
             description: outfit.description,
+            ...(outfit.filter ? { filter: outfit.filter } : {}),
+            ...(outfit.filter && outfit.filterColor ? { filterColor: outfit.filterColor } : {}),
             prompts: { ...(outfit.prompts || {}) },
             emotionPack: { ...(outfit.emotionPack || {}) },
         })),
@@ -2623,6 +2643,62 @@ ${indent}}`;
                                                 resize: 'vertical',
                                             }}
                                         />
+                                    </div>
+
+                                    <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
+                                        <div style={{ flex: '1 1 200px' }}>
+                                            <label
+                                                style={{
+                                                    display: 'block',
+                                                    color: 'var(--agenda-highlight)',
+                                                    fontSize: '14px',
+                                                    fontWeight: 'bold',
+                                                    marginBottom: '8px',
+                                                }}
+                                            >
+                                                Outfit Filter
+                                            </label>
+                                            <select
+                                                value={selectedOutfit?.filter || ''}
+                                                onChange={(e) => handleOutfitFilterChange(e.target.value as OutfitFilter | '')}
+                                                style={{
+                                                    width: '100%',
+                                                    padding: '12px',
+                                                    fontSize: '14px',
+                                                    backgroundColor: 'var(--agenda-surface-raised)',
+                                                    border: '2px solid color-mix(in srgb, var(--agenda-highlight) 30%, transparent)',
+                                                    borderRadius: '5px',
+                                                    color: 'var(--agenda-text-primary)',
+                                                    fontFamily: 'inherit',
+                                                    cursor: 'pointer',
+                                                }}
+                                            >
+                                                <option value="">None</option>
+                                                <option value="ghost">Ghost</option>
+                                                <option value="aura">Aura</option>
+                                                <option value="hologram">Hologram</option>
+                                            </select>
+                                        </div>
+                                        <div style={{ flex: '1 1 200px' }}>
+                                            <label
+                                                style={{
+                                                    display: 'block',
+                                                    color: 'var(--agenda-highlight)',
+                                                    fontSize: '14px',
+                                                    fontWeight: 'bold',
+                                                    marginBottom: '8px',
+                                                }}
+                                            >
+                                                Filter Color
+                                            </label>
+                                            <ColorPickerInput
+                                                value={selectedOutfit?.filterColor || ''}
+                                                onChange={handleOutfitFilterColorChange}
+                                                disabled={!selectedOutfit?.filter}
+                                                swatches={actorThemeColorSwatches}
+                                                popoverTitle="Choose filter color"
+                                            />
+                                        </div>
                                     </div>
 
                                     {stage().getSave().betaMode && (

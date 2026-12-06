@@ -509,7 +509,7 @@ export async function generateSkitScript(skit: Skit, stage: Stage): Promise<Scri
 
     if (!skit.guidance) {
         // Generate guidance and initial actors for this skit based on its type and the current context
-        console.log('Generating skit guidance...');
+        console.log('Generating skit guidance.');
         let attempts = 3;
         const activeActors = Object.values(stage.getSave().actors)
             .filter(actor => actor.id !== stage.getSave().playerId && actor.active !== false);

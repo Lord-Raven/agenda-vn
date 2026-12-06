@@ -169,10 +169,14 @@ export const resolveActorSchedule = (actor: Pick<Actor, 'id' | 'name' | 'statMap
 
 
 // An outfit represents a set of clothing or physical transformation that can be applied to a specific actor; each outfit comes with a full set of emotions
+export type OutfitFilter = 'ghost' | 'aura' | 'hologram';
+
 export type Outfit = {
     id: string;
     name: string;
     description: string;
+    filter?: OutfitFilter; // Optional visual filter applied to the actor while wearing this outfit
+    filterColor?: string; // Optional color (hex code) used by the visual filter
     prompts: EmotionPack; // This emotionPack actually contains a map of prompts rather than image URLs. The keys are the same emotion keys, but the values are prompts describing how to alter the character's expression, pose, and overall demeanor to convey that emotion while wearing this outfit. These prompts are used to guide the image generation for each emotion when a character is wearing this outfit.
     emotionPack: EmotionPack;
     scale?: number; // Scale factor for the outfit, affecting the width of the character when rendered
