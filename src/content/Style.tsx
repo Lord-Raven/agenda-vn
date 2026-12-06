@@ -150,10 +150,10 @@ export const buildUiSettingsGenerationPrompt = (input: UiStyleGenerationInput): 
     return buildPrompt()
         .addBlock(
             'Instructions',
-            'This is a structured request for generating a complete UI style profile for a calendar-driven visual novel. ' +
-            'Select font stacks and colors that match the game world and current cast/location tone. ' +
-            'Return every field in the required format. ' +
-            'Use valid CSS font-family values. ' +
+            'This is a structured request for generating a complete UI style profile for a visual novel game. ' +
+            'Select font stacks and colors that match the tone of the game, based on the presented theme, world, and cast. ' +
+            'Return all fields in the required format. ' +
+            'Favor suitable Google fonts and CSS font-families. ' +
             'For text/highlight/accent/surface fields, output hex colors (#RRGGBB preferred). ' +
             'For line/atmosphere/panel fields, output valid CSS colors (hex or rgba).',
         )

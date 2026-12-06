@@ -42,6 +42,22 @@ export const resolveConditionalFlag = (flag: ConditionalFlag | undefined, contex
 // 'contentList' is a mixed reference list whose ids may point at actors, items, and locations together.
 // 'icon' is a text value naming a recognized icon (see StatRating's icon pool), or empty for none.
 export type StatType = 'number' | 'option' | 'optionList' | 'text' | 'textList' | 'icon' | 'boolean' | 'actor' | 'actorList' | 'item' | 'itemList' | 'location' | 'locationList' | 'contentList';
+export const STAT_TYPE_LABELS: Record<StatType, string> = {
+    actor: 'Actor',
+    actorList: 'Actor List',
+    boolean: 'Boolean',
+    contentList: 'Content List',
+    icon: 'Icon',
+    item: 'Item',
+    itemList: 'Item List',
+    location: 'Location',
+    locationList: 'Location List',
+    number: 'Number',
+    option: 'Option',
+    optionList: 'Option List',
+    text: 'String',
+    textList: 'String List',
+};
 export type StatValue = number | string | boolean | string[];
 
 export const isNumericDisplayType = (type: StatType): boolean => type === 'number';

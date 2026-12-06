@@ -13,6 +13,7 @@ import { TooltipProvider } from '../src/components/TooltipContext';
 import { Button } from '../src/components/UiComponents';
 import { StatValueInput } from '../src/components/StatValueInput';
 import { globalStatReference } from '../src/content/Function';
+import { CategorizedEntrySidebar } from '../src/components/CategorizedEntrySidebar';
 
 const fixture = () => {
     const configuration: GameConfiguration = {
@@ -203,6 +204,53 @@ test('Manage reset evaluates default rules and references against the current sa
     } finally {
         errorLog.mock.restore();
         act(() => renderer.unmount());
+    }
+});
+
+test('creator stat type subheaders track populated types and new stats open their group', () => {
+    const { stage, configuration } = fixture();
+    configuration.globalStats.push(cloneStat({ id: 'mood', name: 'Mood', type: 'text', default: '' }));
+    configuration.globalStats.push(cloneStat({ id: 'count', name: 'Count', type: 'number', default: 0 }));
+    stage.updateConfiguration = updates => { Object.assign(configuration, updates); };
+    const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: { setTimeout, clearTimeout } });
+    let renderer: ReturnType<typeof create>;
+    act(() => {
+        renderer = create(<TooltipProvider><StatManagementPanel stage={() => stage} isCreatorMode /></TooltipProvider>);
+    });
+    try {
+        const sidebar = () => renderer.root.findByType(CategorizedEntrySidebar);
+        const section = (id: string) => sidebar().props.sections.find((entry: { id: string }) => entry.id === id);
+        assert.deepEqual(section('global').subsections.map((group: { title: string; entries: { id: string }[] }) => (
+            [group.title, group.entries.map(stat => stat.id)]
+        )), [['Number', ['count']], ['String', ['weather', 'mood']]]);
+
+        act(() => sidebar().props.onToggleSection('global'));
+        const heading = renderer.root.findAllByType('button').find(button => (
+            button.findAllByType('span').some(span => span.children.join('') === 'String (2)')
+        ));
+        assert.ok(heading);
+        assert.equal(heading.props['aria-expanded'], false);
+        act(() => heading.props.onClick());
+        assert.equal(heading.props['aria-expanded'], true);
+        act(() => renderer.root.findAllByType('button').find(button => button.props['aria-pressed'] === false
+            && button.findAllByType('span').some(span => span.children.join('') === 'Weather'))!.props.onClick());
+        act(() => renderer.root.findByType(StatsDetailPanel).props.onPatch({ type: 'boolean', default: false }));
+        assert.deepEqual(section('global').subsections.map((group: { title: string; entries: { id: string }[] }) => (
+            [group.title, group.entries.map(stat => stat.id)]
+        )), [['Boolean', ['weather']], ['Number', ['count']], ['String', ['mood']]]);
+        assert.equal(sidebar().props.collapsedSubsections['global:boolean'], false);
+        act(() => renderer.root.findByType(StatsDetailPanel).props.onRemove());
+        assert.deepEqual(section('global').subsections.map((group: { title: string }) => group.title), ['Number', 'String']);
+
+        act(() => sidebar().props.renderSectionAction(section('actor')));
+        assert.equal(sidebar().props.collapsedSections.actor, false);
+        assert.equal(sidebar().props.collapsedSubsections['actor:number'], false);
+        assert.equal(renderer.root.findByType(StatsDetailPanel).props.stat.name, 'Name');
+    } finally {
+        act(() => renderer.unmount());
+        if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
+        else Reflect.deleteProperty(globalThis, 'window');
     }
 });
 

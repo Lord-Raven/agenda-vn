@@ -3,7 +3,7 @@ import { v4 as generateUuid } from 'uuid';
 import { Add, ArrowDownward, ArrowUpward, Delete } from '@mui/icons-material';
 import { Stage } from '../Stage';
 import {
-    Stat, StatValue, StatValueRule,
+    Stat, StatValue, StatValueRule, STAT_TYPE_LABELS,
     findStatOptionByValue, getStatOptionValue, isListStatType, isNumericDisplayType, isOptionListStatType,
     isReferenceDisplayType, isReferenceListDisplayType, isSourcedOptionStat, isTextDisplayType, normalizeReferenceListValue, normalizeStatValue,
     resolveStatDefault,
@@ -108,20 +108,9 @@ const normalizeStatShapeForType = (stat: Stat): Stat => {
 
 export const renderStatTypeOptions = () => (
     <>
-        <option value="actor">Actor</option>
-        <option value="actorList">Actor List</option>
-        <option value="boolean">Boolean</option>
-        <option value="contentList">Content List</option>
-        <option value="icon">Icon</option>
-        <option value="item">Item</option>
-        <option value="itemList">Item List</option>
-        <option value="location">Location</option>
-        <option value="locationList">Location List</option>
-        <option value="number">Number</option>
-        <option value="option">Option</option>
-        <option value="optionList">Option List</option>
-        <option value="text">String</option>
-        <option value="textList">String List</option>
+        {Object.entries(STAT_TYPE_LABELS).map(([type, label]) => (
+            <option key={type} value={type}>{label}</option>
+        ))}
     </>
 );
 

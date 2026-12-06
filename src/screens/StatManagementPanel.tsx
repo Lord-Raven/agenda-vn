@@ -2,7 +2,7 @@ import React, { FC, useCallback, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import { v4 as generateUuid } from 'uuid';
 import { Stage } from '../Stage';
-import { Stat, cloneStat } from '../content/Stat';
+import { Stat, cloneStat, STAT_TYPE_LABELS } from '../content/Stat';
 import { StatEntryCategory } from '../components/StatEntryEditor';
 import {
     CategorizedEntrySidebar,
@@ -75,6 +75,7 @@ const CreatorStatManagementPanel: FC<{ stage: () => Stage }> = ({ stage }) => {
     }));
     const [selectedStatId, setSelectedStatId] = useState<string | null>(null);
     const [collapsedSections, setCollapsedSections] = useCachedSidebarCollapseState('stat-management');
+    const [collapsedSubsections, setCollapsedSubsections] = useCachedSidebarCollapseState('stat-management-types');
     const shouldReduceMotion = useReducedMotion();
 
     const saveGameConfiguration = useCallback(() => {
@@ -87,7 +88,21 @@ const CreatorStatManagementPanel: FC<{ stage: () => Stage }> = ({ stage }) => {
     }, [stageInstance, stats]);
     useDebouncedSave(saveGameConfiguration);
 
-    const sections = STAT_CATEGORIES.map(category => ({ ...category, entries: stats[category.id] }));
+    const sections = STAT_CATEGORIES.map(category => {
+        const entries = stats[category.id];
+        const types = [...new Set(entries.map(stat => stat.type))];
+        return {
+            ...category,
+            entries,
+            subsections: types
+                .sort((a, b) => STAT_TYPE_LABELS[a].localeCompare(STAT_TYPE_LABELS[b]))
+                .map(type => ({
+                    id: `${category.id}:${type}`,
+                    title: STAT_TYPE_LABELS[type],
+                    entries: entries.filter(stat => stat.type === type),
+                })),
+        };
+    });
     const selectedSection = sections.find(section => section.entries.some(stat => stat.id === selectedStatId));
     const selectedIndex = selectedSection?.entries.findIndex(stat => stat.id === selectedStatId) ?? -1;
     const selectedStat = selectedSection?.entries[selectedIndex];
@@ -97,6 +112,9 @@ const CreatorStatManagementPanel: FC<{ stage: () => Stage }> = ({ stage }) => {
     const itemOptions = (save.inventory || []).filter(item => item.active !== false);
 
     const updateStat = (category: StatEntryCategory, id: string, patch: Partial<Stat>) => {
+        if (patch.type && stats[category].find(stat => stat.id === id)?.type !== patch.type) {
+            setCollapsedSubsections(current => ({ ...current, [`${category}:${patch.type}`]: false }));
+        }
         setStats(current => ({
             ...current,
             [category]: current[category].map(stat => stat.id === id ? { ...stat, ...patch } : stat),
@@ -111,6 +129,7 @@ const CreatorStatManagementPanel: FC<{ stage: () => Stage }> = ({ stage }) => {
         const stat = section.id === 'global' ? defaultGlobalStat() : defaultTypedStat();
         setStats(current => ({ ...current, [section.id]: [...current[section.id], stat] }));
         setCollapsedSections(current => ({ ...current, [section.id]: false }));
+        setCollapsedSubsections(current => ({ ...current, [`${section.id}:${stat.type}`]: false }));
         setSelectedStatId(stat.id);
     };
 
@@ -150,6 +169,8 @@ const CreatorStatManagementPanel: FC<{ stage: () => Stage }> = ({ stage }) => {
                 sections={sections}
                 collapsedSections={collapsedSections}
                 onToggleSection={sectionId => setCollapsedSections(current => toggleSidebarCollapseState(current, sectionId, true))}
+                collapsedSubsections={collapsedSubsections}
+                onToggleSubsection={subsectionId => setCollapsedSubsections(current => toggleSidebarCollapseState(current, subsectionId, true))}
                 renderEntry={stat => (
                     <button
                         type="button"
