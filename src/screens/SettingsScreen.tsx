@@ -155,7 +155,7 @@ export const SettingsScreen: FC<SettingsScreenProps> = ({ stage, onCancel, onCon
 
     const [languageSuggestions, setLanguageSuggestions] = useState<string[]>([]);
     const [showLanguageSuggestions, setShowLanguageSuggestions] = useState(false);
-    const [isGenerationSettingsCollapsed, setIsGenerationSettingsCollapsed] = useState(true);
+    const [isGameplaySettingsCollapsed, setIsGameplaySettingsCollapsed] = useState(true);
     const resolvedPlayerThemeColor = resolvePlayerThemeColor(settings.playerColor);
     const resolveText = (rawText?: string) => applyUserPlaceholder(rawText, settings.playerName.trim());
 
@@ -703,13 +703,13 @@ export const SettingsScreen: FC<SettingsScreenProps> = ({ stage, onCancel, onCon
                                 </div>
                             )}
 
-                            {/* Generation Settings */}
+                            {/* Gameplay Settings */}
                             <div>
                                 <button
                                     type="button"
-                                    aria-label={`${isGenerationSettingsCollapsed ? 'Expand' : 'Collapse'} Generation Settings`}
-                                    aria-expanded={!isGenerationSettingsCollapsed}
-                                    onClick={() => setIsGenerationSettingsCollapsed(current => !current)}
+                                    aria-label={`${isGameplaySettingsCollapsed ? 'Expand' : 'Collapse'} Gameplay Settings`}
+                                    aria-expanded={!isGameplaySettingsCollapsed}
+                                    onClick={() => setIsGameplaySettingsCollapsed(current => !current)}
                                     style={{
                                         display: 'flex',
                                         alignItems: 'center',
@@ -720,14 +720,14 @@ export const SettingsScreen: FC<SettingsScreenProps> = ({ stage, onCancel, onCon
                                         color: 'var(--agenda-text-muted)',
                                         fontSize: '14px',
                                         fontWeight: 'bold',
-                                        marginBottom: isGenerationSettingsCollapsed ? 0 : '12px',
+                                        marginBottom: isGameplaySettingsCollapsed ? 0 : '12px',
                                         cursor: 'pointer',
                                     }}
                                 >
-                                    <ExpandMore style={{ transform: isGenerationSettingsCollapsed ? 'rotate(-90deg)' : 'rotate(0deg)', transition: 'transform 150ms ease' }} />
-                                    Generation Settings
+                                    <ExpandMore style={{ transform: isGameplaySettingsCollapsed ? 'rotate(-90deg)' : 'rotate(0deg)', transition: 'transform 150ms ease' }} />
+                                    Gameplay Settings
                                 </button>
-                                {!isGenerationSettingsCollapsed && (
+                                {!isGameplaySettingsCollapsed && (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                                     {/* Text-to-Speech Toggle */}
                                     <motion.div
