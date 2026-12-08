@@ -37,7 +37,8 @@ export const MenuScreen: FC<MenuScreenProps> = ({ stage, setScreenType }) => {
 
     // Check if a save exists
     const saveExists = () => {
-        return stage().getSave() && stage().getSave().actors && Object.keys(stage().getSave().actors).length > 0;
+        const { saves, lastSaveSlot } = stage().saveData;
+        return !!saves[lastSaveSlot];
     };
 
     // Handle escape key to continue game if available

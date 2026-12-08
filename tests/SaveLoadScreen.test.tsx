@@ -17,6 +17,7 @@ import { resolveIcon } from '../src/components/StatRating';
 import { DefinedMapView } from '../src/screens/DefinedMapView';
 import { SaveLoadScreen } from '../src/screens/SaveLoadScreen';
 import { MenuScreen } from '../src/screens/MenuScreen';
+import { ScreenType } from '../src/screens/BaseScreen';
 import { SettingsScreen } from '../src/screens/SettingsScreen';
 import { ContentManagementScreen } from '../src/screens/ContentManagementScreen';
 import { GameManagementPanel } from '../src/screens/GameManagementPanel';
@@ -76,6 +77,60 @@ const fixture = () => {
     stage.getConfiguration();
     return { stage, source, configuration, persisted };
 };
+
+test('menu Continue and Escape depend on the selected saved game, not a generated fallback', () => {
+    const { stage, source } = fixture();
+    stage.saveData.saves = [undefined, source];
+    stage.saveData.lastSaveSlot = 0;
+    assert.ok(Object.keys(stage.getSave().actors).length > 0);
+
+    const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    let keydown: ((event: { key: string }) => void) | undefined;
+    Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        value: {
+            addEventListener: (type: string, listener: (event: { key: string }) => void) => {
+                if (type === 'keydown') keydown = listener;
+            },
+            removeEventListener: () => {},
+        },
+    });
+    const screens: ScreenType[] = [];
+    let renderer: ReturnType<typeof create> | undefined;
+    try {
+        act(() => {
+            renderer = create(<TooltipProvider>
+                <MenuScreen stage={() => stage} setScreenType={screen => screens.push(screen)} />
+            </TooltipProvider>);
+        });
+        const continueButtons = () => renderer!.root.findAllByType('button')
+            .filter(button => button.children.includes('Continue'));
+        assert.equal(continueButtons().length, 0);
+        act(() => keydown?.({ key: 'Escape' }));
+        assert.deepEqual(screens, []);
+
+        stage.loadSave(1);
+        source.actors = {};
+        act(() => renderer!.update(<TooltipProvider>
+            <MenuScreen stage={() => stage} setScreenType={screen => screens.push(screen)} />
+        </TooltipProvider>));
+        assert.equal(continueButtons().length, 1);
+        act(() => keydown?.({ key: 'Escape' }));
+        assert.deepEqual(screens, [ScreenType.MAP]);
+
+        stage.deleteSave(1);
+        act(() => renderer!.update(<TooltipProvider>
+            <MenuScreen stage={() => stage} setScreenType={screen => screens.push(screen)} />
+        </TooltipProvider>));
+        assert.equal(continueButtons().length, 0);
+        act(() => keydown?.({ key: 'Escape' }));
+        assert.deepEqual(screens, [ScreenType.MAP]);
+    } finally {
+        if (renderer) act(() => renderer?.unmount());
+        if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
+        else Reflect.deleteProperty(globalThis, 'window');
+    }
+});
 
 test('applied marker controls render their configured icon and hover text on the map', async () => {
     const { stage } = fixture();
