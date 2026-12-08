@@ -5,7 +5,7 @@ import { findStatOptionByValue, Stat, StatValue, applyUserPlaceholder, isNumeric
 import { Control, settingsEditorsByStatId } from '../content/Control';
 import { DEFAULT_UI_SETTINGS } from '../content/Style';
 import { GlassPanel, Title, Button, ColorPickerInput, TextArea, TextInput } from '../components/UiComponents';
-import { Close, Forum, Vibration, VoiceChat } from '@mui/icons-material';
+import { Close, ExpandMore, Forum, Vibration, VoiceChat } from '@mui/icons-material';
 import { useTooltip } from '../components/TooltipContext';
 import { ScreenType } from './BaseScreen';
 import { StatValueInput } from '../components/StatValueInput';
@@ -155,6 +155,7 @@ export const SettingsScreen: FC<SettingsScreenProps> = ({ stage, onCancel, onCon
 
     const [languageSuggestions, setLanguageSuggestions] = useState<string[]>([]);
     const [showLanguageSuggestions, setShowLanguageSuggestions] = useState(false);
+    const [isGenerationSettingsCollapsed, setIsGenerationSettingsCollapsed] = useState(true);
     const resolvedPlayerThemeColor = resolvePlayerThemeColor(settings.playerColor);
     const resolveText = (rawText?: string) => applyUserPlaceholder(rawText, settings.playerName.trim());
 
@@ -704,17 +705,29 @@ export const SettingsScreen: FC<SettingsScreenProps> = ({ stage, onCancel, onCon
 
                             {/* Generation Settings */}
                             <div>
-                                <label 
+                                <button
+                                    type="button"
+                                    aria-label={`${isGenerationSettingsCollapsed ? 'Expand' : 'Collapse'} Generation Settings`}
+                                    aria-expanded={!isGenerationSettingsCollapsed}
+                                    onClick={() => setIsGenerationSettingsCollapsed(current => !current)}
                                     style={{
-                                        display: 'block',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '4px',
+                                        padding: 0,
+                                        border: 0,
+                                        background: 'transparent',
                                         color: 'var(--agenda-text-muted)',
                                         fontSize: '14px',
                                         fontWeight: 'bold',
-                                        marginBottom: '12px',
+                                        marginBottom: isGenerationSettingsCollapsed ? 0 : '12px',
+                                        cursor: 'pointer',
                                     }}
                                 >
+                                    <ExpandMore style={{ transform: isGenerationSettingsCollapsed ? 'rotate(-90deg)' : 'rotate(0deg)', transition: 'transform 150ms ease' }} />
                                     Generation Settings
-                                </label>
+                                </button>
+                                {!isGenerationSettingsCollapsed && (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                                     {/* Text-to-Speech Toggle */}
                                     <motion.div
@@ -1177,6 +1190,7 @@ export const SettingsScreen: FC<SettingsScreenProps> = ({ stage, onCancel, onCon
                                     </div>
 
                                 </div>
+                                )}
                             </div>
 
                             {/* Action Buttons */}
