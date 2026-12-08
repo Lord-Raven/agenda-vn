@@ -277,8 +277,8 @@ export const buildCreatorNotesHtml = ({
     ${locationSlideshowB}
     <div class="panel-content">
       <h2>Stage Details</h2>
-      <p>This bot leverages a visual novel stage framework called Agenda VN.</p>
-      <p>Story beats are shaped by the current lorebook, active locations, and evolving actor states. The world updates as each skit advances and the cast reacts to new developments.</p>
+      <p>This bot leverages a visual novel stage framework called Agenda VN. Stages are a Chub feature, and downloading the bot to play elsewhere will not provide the same experience. </p>
+      <p>The framework allows for the creation of actors, locations, items, lorebooks, stats, UI, and more, empowering authors to create rich, interactive experiences that play out through skits.</p>
     </div>
   </section>
 </div>
