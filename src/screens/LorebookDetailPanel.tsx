@@ -1,10 +1,10 @@
-import { FC, useEffect, useMemo, useState } from 'react';
+import { FC, useEffect, useMemo, useRef, useState } from 'react';
 import { Add, KeyboardArrowDownRounded, KeyboardArrowUpRounded } from '@mui/icons-material';
 import { Chip } from '@mui/material';
 import { Stage } from '../Stage';
-import { Lore } from '../content/Lore';
+import { generateLoreEntryContent, Lore } from '../content/Lore';
 import { ContentType } from '../content/Condition';
-import { Button, TextArea, TextInput } from '../components/UiComponents';
+import { Button, ConfirmDialog, TextArea, TextInput } from '../components/UiComponents';
 import { ConditionEditor } from '../components/ConditionEditor';
 import { VariableContentContext } from '../components/VariableContentContext';
 
@@ -87,6 +87,46 @@ export const LorebookDetailPanel: FC<LorebookDetailPanelProps> = ({
 }) => {
     const [editingTriggerIndex, setEditingTriggerIndex] = useState<number | 'new' | null>(null);
     const [editingTriggerValue, setEditingTriggerValue] = useState('');
+    const [confirmGeneration, setConfirmGeneration] = useState(false);
+    const [isGenerating, setIsGenerating] = useState(false);
+    const [generationError, setGenerationError] = useState('');
+    const pending = useRef(false);
+    const mounted = useRef(false);
+    const latest = useRef({ lore, isCreatorMode, onChange });
+    latest.current = { lore, isCreatorMode, onChange };
+
+    useEffect(() => {
+        mounted.current = true;
+        return () => { mounted.current = false; };
+    }, []);
+
+    const generate = async () => {
+        if (pending.current) return;
+        pending.current = true;
+        setConfirmGeneration(false);
+        setGenerationError('');
+        setIsGenerating(true);
+        const stageInstance = stage();
+        try {
+            const content = await generateLoreEntryContent(lore, stageInstance);
+            if (!mounted.current || latest.current.lore.id !== lore.id || latest.current.isCreatorMode !== isCreatorMode) {
+                stageInstance.showPriorityMessage('Lore generation finished after leaving the entry. Generated text was not applied.');
+                return;
+            }
+            if (latest.current.lore.content !== lore.content) {
+                throw new Error('The content changed during generation. Your edits were kept; please generate again.');
+            }
+            latest.current.onChange({ content });
+        } catch (error) {
+            console.error('Failed to generate lore entry:', error);
+            const message = `Failed to generate lore entry: ${error instanceof Error ? error.message : String(error)}`;
+            if (mounted.current) setGenerationError(message);
+            else stageInstance.showPriorityMessage(message);
+        } finally {
+            pending.current = false;
+            if (mounted.current) setIsGenerating(false);
+        }
+    };
 
     const actorOptions = useMemo(() => (isCreatorMode ? stage().getConfiguration().actors || [] : Object.values(stage().getSave().actors || {}))
         .filter((candidate) => candidate.active !== false), [stage, isCreatorMode]);
@@ -348,7 +388,19 @@ export const LorebookDetailPanel: FC<LorebookDetailPanelProps> = ({
                 )}
                 <Button variant="secondary" onClick={onClone}>Clone</Button>
                 <Button variant="danger" onClick={onDelete}>Delete</Button>
+                <Button disabled={isGenerating} onClick={() => setConfirmGeneration(true)}>
+                    {isGenerating ? 'Generating...' : 'Generate'}
+                </Button>
             </div>
+            {generationError && <div role="alert" style={{ color: 'var(--agenda-text-muted)', fontSize: '13px' }}>{generationError}</div>}
+            <ConfirmDialog
+                isOpen={confirmGeneration}
+                title="Generate Lore Entry"
+                message="Generate new content for this entry? The current content will be used as guidance and replaced."
+                confirmText="Generate"
+                onConfirm={() => { void generate(); }}
+                onCancel={() => setConfirmGeneration(false)}
+            />
         </div>
     );
 };

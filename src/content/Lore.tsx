@@ -37,6 +37,10 @@ const LORE_UPDATE_RESPONSE_FIELDS: StructuredFieldDefinition[] = [
     },
 ];
 
+const LORE_GENERATION_RESPONSE_FIELDS: StructuredFieldDefinition[] = [
+    { key: 'content', label: 'CONTENT', description: 'The newly written lore entry text.' },
+];
+
 export const MAX_ENTRIES = 30; // Maximum number of lore entries to add to context; if there are more, we'll prioritize based on priority and probability.
 
 // Unused as-yet.
@@ -444,6 +448,24 @@ export async function fetchLorebook() {
     console.log(loreEntries);
     return loreEntries;
 
+}
+
+export async function generateLoreEntryContent(loreEntry: Lore, stage: Stage): Promise<string> {
+    const response = await stage.generateText(buildPrompt()
+        .addBlock('Instructions',
+            'Write a new lorebook entry for the given title and category. Use the existing content, if provided, ' +
+            'as source material or guidance for what to cover, expanding brief notes into a complete entry. ' +
+            'Preserve relevant details and any template placeholders. Return the entry text in the requested format.')
+        .addBlock('Lore Title', loreEntry.title)
+        .addBlock('Lore Category', loreEntry.type)
+        .addBlock('Existing Content or Guidance', loreEntry.content)
+        .addBlock('Response Format', buildStructuredResponseFormat(LORE_GENERATION_RESPONSE_FIELDS))
+        .format(), 10, 2000, LORE_GENERATION_RESPONSE_FIELDS, { includeHistory: false, resolveUser: false });
+    const content = parseStructuredResponse(response, LORE_GENERATION_RESPONSE_FIELDS).content?.trim();
+    if (!content) {
+        throw new Error('Lore generation returned empty content.');
+    }
+    return content;
 }
 
 export async function updateLoreEntry(loreEntry: Lore, stage: Stage, additionalGuidance?: string): Promise<Lore> {

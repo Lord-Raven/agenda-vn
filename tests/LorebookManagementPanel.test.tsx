@@ -3,12 +3,13 @@ import { test } from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { act, create, ReactTestRenderer } from 'react-test-renderer';
 import { Stage, GameConfiguration, SaveType } from '../src/Stage';
-import { createLoreEntry } from '../src/content/Lore';
+import { createLoreEntry, generateLoreEntryContent } from '../src/content/Lore';
 import { DEFAULT_UI_SETTINGS } from '../src/content/Style';
 import { LorebookManagementPanel } from '../src/screens/LorebookManagementPanel';
 import { LorebookDetailPanel } from '../src/screens/LorebookDetailPanel';
 import { ConditionEditor } from '../src/components/ConditionEditor';
 import { Actor } from '../src/content/Actor';
+import { Button, ConfirmDialog } from '../src/components/UiComponents';
 
 const fixture = () => {
     const configuration: GameConfiguration = {
@@ -42,8 +43,112 @@ test('lorebook management renders the selected detail from the appropriate sourc
         assert.match(html, /grid-template-columns:minmax\(280px, 360px\) minmax\(0, 1fr\)/);
         assert.match(html, />Clone<\/button>/);
         assert.match(html, />Delete<\/button>/);
+        assert.match(html, />Generate<\/button>/);
         assert.equal(html.includes('>Apply</button>'), isCreatorMode);
     }
+});
+
+test('lore generation uses the title and draft without recent history and rejects empty responses', async () => {
+    const { stage } = fixture();
+    const lore = createLoreEntry({ title: 'The Citadel', type: 'location', content: 'A floating fortress for {{user}} with gardens.' });
+    stage.generateText = async (prompt, min, max, fields, options) => {
+        assert.match(prompt, /The Citadel/);
+        assert.match(prompt, /location/);
+        assert.match(prompt, /A floating fortress for \{\{user\}\} with gardens\./);
+        assert.doesNotMatch(prompt, /recent events|Additional Context/);
+        assert.deepEqual(options, { includeHistory: false, resolveUser: false });
+        assert.equal(min, 10);
+        assert.equal(max, 2000);
+        assert.equal(fields?.[0].key, 'content');
+        return '<CONTENT> The Citadel floats above its gardens. </CONTENT>';
+    };
+    assert.equal(await generateLoreEntryContent(lore, stage), 'The Citadel floats above its gardens.');
+    assert.equal(lore.content, 'A floating fortress for {{user}} with gardens.');
+    stage.generateText = async () => '<CONTENT>New entry from the title.</CONTENT>';
+    assert.equal(await generateLoreEntryContent({ ...lore, content: '' }, stage), 'New entry from the title.');
+    stage.generateText = async () => '<CONTENT> </CONTENT>';
+    await assert.rejects(generateLoreEntryContent(lore, stage), /empty content/);
+});
+
+test('text generation includes history by default and can omit it', async () => {
+    const { stage } = fixture();
+    const requests: { include_history?: boolean; prompt: string }[] = [];
+    Object.defineProperty(stage, 'generator', { value: {
+        textGen: async (request: { include_history?: boolean; prompt: string }) => {
+            requests.push(request);
+            return { result: '<CONTENT>Generated.</CONTENT>' };
+        },
+    } });
+    stage.getPlayerActor = () => new Actor({ name: 'Player' });
+    await stage.generateText('Prompt {{user}}');
+    stage.getPlayerActor = () => { throw new Error('No player in creator mode'); };
+    await generateLoreEntryContent(createLoreEntry({ title: 'Entry', content: 'For {{user}}' }), stage);
+    assert.equal(requests[0].include_history, true);
+    assert.equal(requests[0].prompt, '{{messages}}Prompt Player');
+    assert.equal(requests[1].include_history, false);
+    assert.doesNotMatch(requests[1].prompt, /\{\{messages\}\}/);
+    assert.match(requests[1].prompt, /For \{\{user\}\}/);
+});
+
+test('confirmed lore generation persists only content in the selected mode', async () => {
+    for (const isCreatorMode of [false, true]) {
+        const { stage, configuration, save } = fixture();
+        stage.updateConfiguration = patch => { Object.assign(configuration, patch); };
+        let resolve!: (response: string) => void;
+        let requests = 0;
+        stage.generateText = () => {
+            requests++;
+            return new Promise<string>(done => { resolve = done; });
+        };
+        const original = isCreatorMode ? configuration.lorebook[0] : save.lorebook[0];
+        const other = isCreatorMode ? save.lorebook[0] : configuration.lorebook[0];
+        let renderer!: ReactTestRenderer;
+        act(() => { renderer = create(<LorebookManagementPanel stage={() => stage} isCreatorMode={isCreatorMode} />); });
+        const generateButton = renderer.root.findAllByType(Button).find(button => button.props.children === 'Generate');
+        assert.ok(generateButton);
+        const dialog = () => renderer.root.findAllByType(ConfirmDialog).find(candidate => candidate.props.title === 'Generate Lore Entry')!;
+        act(() => generateButton.props.onClick());
+        assert.equal(dialog().props.isOpen, true);
+        assert.equal(requests, 0);
+        act(() => dialog().props.onCancel());
+        assert.equal(requests, 0);
+        act(() => generateButton.props.onClick());
+        act(() => { dialog().props.onConfirm(); dialog().props.onConfirm(); });
+        assert.equal(requests, 1);
+        assert.equal(generateButton.props.disabled, true);
+        await act(async () => { resolve('<CONTENT>Generated lore.</CONTENT>'); });
+        const updated = (isCreatorMode ? configuration.lorebook : save.lorebook)[0];
+        assert.deepEqual(updated, { ...original, content: 'Generated lore.' });
+        assert.equal((isCreatorMode ? save.lorebook : configuration.lorebook)[0], other);
+        act(() => renderer.unmount());
+    }
+});
+
+test('generation preserves edits made while waiting and reports failures', async () => {
+    const { stage } = fixture();
+    let resolve!: (response: string) => void;
+    stage.generateText = () => new Promise<string>(done => { resolve = done; });
+    let lore = createLoreEntry({ title: 'Entry', content: 'Draft' });
+    let renderer!: ReactTestRenderer;
+    const renderPanel = () => <LorebookDetailPanel
+        lore={lore} stage={() => stage} isCreatorMode={false} categories={[]}
+        matchesExistingActor={false} matchesExistingLocation={false}
+        onChange={patch => { lore = { ...lore, ...patch }; }}
+        onTitleChange={() => {}} onClone={() => {}} onDelete={() => {}}
+    />;
+    act(() => { renderer = create(renderPanel()); });
+    const dialog = () => renderer.root.findByType(ConfirmDialog);
+    act(() => dialog().props.onConfirm());
+    lore = { ...lore, content: 'Edited while waiting' };
+    act(() => renderer.update(renderPanel()));
+    await act(async () => { resolve('<CONTENT>Generated text</CONTENT>'); });
+    assert.equal(lore.content, 'Edited while waiting');
+    assert.match(renderer.root.findByProps({ role: 'alert' }).children.join(''), /edits were kept/);
+    stage.generateText = async () => { throw new Error('Service unavailable'); };
+    await act(async () => { dialog().props.onConfirm(); });
+    assert.equal(lore.content, 'Edited while waiting');
+    assert.match(renderer.root.findByProps({ role: 'alert' }).children.join(''), /Service unavailable/);
+    act(() => renderer.unmount());
 });
 
 test('empty lorebooks retain the selection prompt', () => {

@@ -3135,7 +3135,8 @@ export class Stage extends StageBase<InitStateType, ChatStateType, MessageStateT
         prompt: string,
         minTokens: number = 50,
         maxTokens: number = 500,
-        expectedFields?: StructuredFieldDefinition[]
+        expectedFields?: StructuredFieldDefinition[],
+        options: { includeHistory?: boolean; resolveUser?: boolean } = {}
     ): Promise<string> {
 
         const tries = (expectedFields?.length || 0) > 0 ? 3 : 1;
@@ -3143,10 +3144,10 @@ export class Stage extends StageBase<InitStateType, ChatStateType, MessageStateT
             try {
                 console.log(`Attempting text generation (attempt ${attempt} of ${tries})`);
                 const response = await this.generator.textGen({
-                    prompt: `{{messages}}${prompt.replace('{{user}}', this.getPlayerActor().name)}`,
+                    prompt: `${options.includeHistory === false ? '' : '{{messages}}'}${options.resolveUser === false ? prompt : prompt.replace('{{user}}', this.getPlayerActor().name)}`,
                     min_tokens: minTokens,
                     max_tokens: maxTokens,
-                    include_history: true,
+                    include_history: options.includeHistory !== false,
                     stop: ['#END']
                 });
                 const result = response?.result || '';
