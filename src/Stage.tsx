@@ -376,6 +376,7 @@ export class Stage extends StageBase<InitStateType, ChatStateType, MessageStateT
     private cloneUpdateInProgress = false;
 
     constructor(data: InitialData<InitStateType, ChatStateType, MessageStateType, ConfigType>) {
+        console.log(`Starting up Agenda VN.`);
         super(data);
         // Registered before any save/config normalization so sourced option stats can see their source stat.
         setOptionListSourceResolver((statId) => {
@@ -420,7 +421,7 @@ export class Stage extends StageBase<InitStateType, ChatStateType, MessageStateT
         
         
         this.ensureChatState();
-
+        console.log(`Agenda VN construction complete.`);
     }
 
     private createDefaultNewGameConfiguration(): GameConfiguration {
