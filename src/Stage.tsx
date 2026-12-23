@@ -3415,14 +3415,15 @@ export class Stage extends StageBase<InitStateType, ChatStateType, MessageStateT
             ...imageToImageRequest
         }
         const imageUrl = (await this.generator.imageToImage(finalRequest))?.url ?? defaultUrl;
-        if (finalRequest.remove_background && finalRequest.transfer_type == 'edit' && imageUrl != defaultUrl) {
+        // Seems a separate request is no longer needed at this time.
+        /*if (finalRequest.remove_background && finalRequest.transfer_type == 'edit' && imageUrl != defaultUrl) {
             try {
                 return this.removeBackground(imageUrl);
             } catch (exception: any) {
                 console.error(`Error removing background from image, error`, exception);
                 return imageUrl;
             }
-        }
+        }*/
         return imageUrl;
     }
 
