@@ -117,10 +117,7 @@ jobs:
         env:
           CHUB_AUTH_TOKEN: ${{ secrets.CHUB_AUTH_TOKEN }}
         run: |
-          curl \
-            -H "CH-API-KEY: ${{ secrets.CHUB_AUTH_TOKEN }}" \
-            -F "file=@build.zip" \
-            https://chub-relay.jake-h.workers.dev/extension/${{ env.STAGE_ID }}/upload
+          curl -H "CH-API-KEY: ${{ secrets.CHUB_AUTH_TOKEN }}" -F "file=@build.zip" https://api.chub.ai/extension/${{ env.STAGE_ID }}/upload
       - name: Setup .npmrc
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
